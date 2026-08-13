@@ -1,0 +1,50 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * English language strings for local_tipmultiselect.
+ *
+ * @package    local_tipmultiselect
+ * @copyright  2026 3iPunt (contacte@tresipunt.com)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+defined('MOODLE_INTERNAL') || die();
+
+$string['addcategory'] = 'Add category';
+$string['addoption'] = 'Add option';
+$string['backtocategories'] = 'Back to categories';
+$string['categorydeleted'] = 'Category deleted.';
+$string['categoryinuse'] = 'The category cannot be deleted: a field is configured with it or some of its options are used by existing data.';
+$string['deletecategory'] = 'Delete category';
+$string['deletecategoryconfirm'] = 'Are you sure you want to delete the category "{$a}" and all its options?';
+$string['deleteoption'] = 'Delete option';
+$string['deleteoptionconfirm'] = 'Are you sure you want to delete the option "{$a}"?';
+$string['editcategory'] = 'Edit category';
+$string['editoption'] = 'Edit option';
+$string['errorshortnametaken'] = 'This shortname is already in use.';
+$string['managecategories'] = 'Multiselect option categories';
+$string['manageoptions'] = 'Options of "{$a}"';
+$string['name'] = 'Name';
+$string['name_help'] = 'Display name shown to users. It supports the Moodle multi-language content filter syntax, e.g. <code>&lt;span lang="en" class="multilang"&gt;Marketing&lt;/span&gt;&lt;span lang="es" class="multilang"&gt;Márketing&lt;/span&gt;</code>. The multi-language content filter must be enabled (applied to content and headings) for the translations to apply. If the third-party filter_multilang2 plugin is installed, the shorter <code>{mlang en}Marketing{mlang}{mlang es}Márketing{mlang}</code> syntax can be used instead.';
+$string['optioncount'] = 'Options';
+$string['optiondeleted'] = 'Option deleted.';
+$string['optionhiddennotdeleted'] = 'The option is used by existing data, so it has been hidden instead of deleted.';
+$string['pluginname'] = 'Multiselect field options';
+$string['privacy:metadata'] = 'The Multiselect field options plugin only stores the catalogue of option categories and options. It does not store any personal data; user selections are stored by the field plugins that consume it.';
+$string['shortname'] = 'Shortname';
+$string['shortname_help'] = 'Stable machine name. It is unique within its scope (site for categories, category for options) and is not shown to end users.';
+$string['viewoptions'] = 'Manage options';

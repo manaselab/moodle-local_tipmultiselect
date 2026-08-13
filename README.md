@@ -1,0 +1,76 @@
+# Opciones de campos multiselección (`local_tipmultiselect`)
+
+Catálogo centralizado de opciones para campos multiselección de Moodle.
+Permite definir **categorías de opciones** (p. ej. "Áreas de conocimiento",
+"Idiomas") y sus valores desde una página de administración, para que los
+plugins de campo `profilefield_tipmultiselect` (perfil de usuario) y
+`customfield_tipmultiselect` (campos de curso) ofrezcan exactamente las
+mismas opciones. No modifica el núcleo de Moodle ni el tema.
+
+## Qué hace
+
+- Gestiona categorías de opciones y sus valores (crear, editar, ordenar,
+  ocultar) desde la administración del sitio.
+- Sirve las opciones a los campos multiselección de perfil de usuario y de
+  curso, de modo que los valores de ambos siempre coinciden.
+- Los nombres de categorías y opciones admiten la sintaxis del filtro de
+  contenido multilenguaje de Moodle
+  (`<span lang="xx" class="multilang">…</span>`), por lo que se muestran en
+  el idioma de cada usuario. Si se instala el plugin de terceros
+  filter_multilang2, también puede usarse la sintaxis `{mlang}`.
+- Protege los datos existentes: una opción ya usada no se puede borrar (se
+  oculta), y una categoría en uso no se puede eliminar.
+
+## Cómo funciona
+
+- Las categorías y opciones se guardan en dos tablas propias del plugin; los
+  plugins de campo las consultan a través de una API interna única.
+- Al crear un campo de perfil o de curso de tipo multiselección, se elige la
+  categoría de opciones que ofrecerá ese campo.
+- Ocultar una opción impide seleccionarla en el futuro, pero los usuarios y
+  cursos que ya la tenían la conservan y se sigue mostrando.
+- Para que los nombres multilenguaje se muestren traducidos, el filtro
+  **Contenido multilenguaje** debe estar activado en
+  **Administración del sitio › Extensiones › Filtros** y aplicado a
+  **contenido y encabezados**.
+
+## Requisitos
+
+- Moodle 4.5 o superior.
+- No requiere otros plugins. Los plugins de campo
+  `profilefield_tipmultiselect` y `customfield_tipmultiselect` dependen de
+  este.
+
+## Instalación
+
+1. Copiar el código en `local/tipmultiselect/` (o
+   `public/local/tipmultiselect/` en sitios Moodle 5.x con layout `public/`).
+2. Completar la instalación desde **Administración del sitio › Notificaciones**
+   (o por línea de comandos: `php admin/cli/upgrade.php --non-interactive`).
+3. Purgar las cachés (**Administración del sitio › Desarrollo › Purgar cachés**
+   o `php admin/cli/purge_caches.php`).
+
+## Ajustes
+
+La gestión de categorías y opciones está en
+**Administración del sitio › Extensiones › Extensiones locales › Opciones de
+campos multiselección** (requiere permisos de administración del sitio).
+El plugin no tiene otros ajustes.
+
+## Desinstalación
+
+El plugin se desinstala desde **Administración del sitio › Extensiones** y
+elimina sus dos tablas. Desinstalar antes los plugins de campo que dependen
+de él; los valores guardados por esos campos hacen referencia a opciones de
+este catálogo y dejarían de poder mostrarse.
+
+## Desarrollo
+
+- Tests: `vendor/bin/phpunit --testsuite local_tipmultiselect_testsuite`.
+- Los valores seleccionados se almacenan como CSV de ids envuelto en comas
+  (p. ej. `,3,7,12,`) por los plugins de campo; la codificación y
+  decodificación vive en la API de este plugin.
+
+## Licencia
+
+GNU GPL v3 or later — 2026 3iPunt (contacte@tresipunt.com)

@@ -1,0 +1,50 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Catalan language strings for local_tipmultiselect.
+ *
+ * @package    local_tipmultiselect
+ * @copyright  2026 3iPunt (contacte@tresipunt.com)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+defined('MOODLE_INTERNAL') || die();
+
+$string['addcategory'] = 'Afegeix una categoria';
+$string['addoption'] = 'Afegeix una opció';
+$string['backtocategories'] = 'Torna a les categories';
+$string['categorydeleted'] = 'Categoria eliminada.';
+$string['categoryinuse'] = 'La categoria no es pot eliminar: hi ha un camp configurat amb ella o alguna de les seves opcions és en ús per dades existents.';
+$string['deletecategory'] = 'Elimina la categoria';
+$string['deletecategoryconfirm'] = 'Segur que voleu eliminar la categoria "{$a}" i totes les seves opcions?';
+$string['deleteoption'] = 'Elimina l\'opció';
+$string['deleteoptionconfirm'] = 'Segur que voleu eliminar l\'opció "{$a}"?';
+$string['editcategory'] = 'Edita la categoria';
+$string['editoption'] = 'Edita l\'opció';
+$string['errorshortnametaken'] = 'Aquest nom curt ja està en ús.';
+$string['managecategories'] = 'Categories d\'opcions multiselecció';
+$string['manageoptions'] = 'Opcions de "{$a}"';
+$string['name'] = 'Nom';
+$string['name_help'] = 'Nom visible per als usuaris. Admet la sintaxi del filtre de contingut multilingüe de Moodle, p. ex. <code>&lt;span lang="en" class="multilang"&gt;Marketing&lt;/span&gt;&lt;span lang="ca" class="multilang"&gt;Màrqueting&lt;/span&gt;</code>. El filtre de contingut multilingüe ha d\'estar activat (aplicat a contingut i encapçalaments) perquè les traduccions s\'apliquin. Si hi ha instal·lat el connector de tercers filter_multilang2, es pot fer servir la sintaxi més curta <code>{mlang en}Marketing{mlang}{mlang ca}Màrqueting{mlang}</code>.';
+$string['optioncount'] = 'Opcions';
+$string['optiondeleted'] = 'Opció eliminada.';
+$string['optionhiddennotdeleted'] = 'L\'opció és en ús per dades existents, així que s\'ha ocultat en lloc d\'eliminar-se.';
+$string['pluginname'] = 'Opcions de camps multiselecció';
+$string['privacy:metadata'] = 'El connector Opcions de camps multiselecció només emmagatzema el catàleg de categories d\'opcions i les seves opcions. No desa cap dada personal; les seleccions dels usuaris les emmagatzemen els connectors de camp que el consumeixen.';
+$string['shortname'] = 'Nom curt';
+$string['shortname_help'] = 'Nom màquina estable. És únic dins del seu àmbit (el lloc per a les categories, la categoria per a les opcions) i no es mostra als usuaris finals.';
+$string['viewoptions'] = 'Gestiona les opcions';

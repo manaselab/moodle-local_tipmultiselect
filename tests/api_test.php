@@ -1,0 +1,447 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Tests for the public API of local_tipmultiselect.
+ *
+ * @package    local_tipmultiselect
+ * @copyright  2026 3iPunt (contacte@tresipunt.com)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace local_tipmultiselect;
+
+use advanced_testcase;
+use PHPUnit\Framework\Attributes\CoversClass;
+
+/**
+ * Tests for {@see api}.
+ *
+ * @package    local_tipmultiselect
+ * @copyright  2026 3iPunt (contacte@tresipunt.com)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+#[CoversClass(api::class)]
+final class api_test extends advanced_testcase {
+    /**
+     * Returns the plugin data generator.
+     *
+     * @return \local_tipmultiselect_generator The plugin generator.
+     */
+    private function get_generator(): \local_tipmultiselect_generator {
+        return $this->getDataGenerator()->get_plugin_generator('local_tipmultiselect');
+    }
+
+    /**
+     * get_categories() returns all categories indexed by id and ordered by name.
+     */
+    public function test_get_categories(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $zebra = $generator->create_category(['shortname' => 'zebra', 'name' => 'Zebra']);
+        $alpha = $generator->create_category(['shortname' => 'alpha', 'name' => 'Alpha']);
+
+        $categories = api::get_categories();
+
+        $this->assertSame([$alpha->id => 'Alpha', $zebra->id => 'Zebra'], $categories);
+    }
+
+    /**
+     * get_options() honours category, visibility filter and sortorder.
+     */
+    public function test_get_options(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $other = $generator->create_category();
+
+        $second = $generator->create_option(['categoryid' => $category->id, 'name' => 'Second', 'sortorder' => 2]);
+        $first = $generator->create_option(['categoryid' => $category->id, 'name' => 'First', 'sortorder' => 1]);
+        $hidden = $generator->create_option(['categoryid' => $category->id, 'name' => 'Hidden', 'visible' => 0]);
+        $generator->create_option(['categoryid' => $other->id, 'name' => 'Other category']);
+
+        $visible = api::get_options($category->id);
+        $this->assertSame([$first->id => 'First', $second->id => 'Second'], $visible);
+
+        $all = api::get_options($category->id, false);
+        $this->assertArrayHasKey($hidden->id, $all);
+        $this->assertCount(3, $all);
+    }
+
+    /**
+     * Options created without explicit sortorder are appended at the end.
+     */
+    public function test_option_sortorder_is_appended(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $generator->create_option(['categoryid' => $category->id, 'name' => 'A', 'sortorder' => 5]);
+        $appended = $generator->create_option(['categoryid' => $category->id, 'name' => 'B']);
+
+        $this->assertSame(6, $appended->sortorder);
+        $this->assertSame(['A', 'B'], array_values(api::get_options($category->id)));
+    }
+
+    /**
+     * get_option_names() keeps input order, skips missing ids and ignores visibility.
+     */
+    public function test_get_option_names(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $one = $generator->create_option(['categoryid' => $category->id, 'name' => 'One']);
+        $hidden = $generator->create_option(['categoryid' => $category->id, 'name' => 'Hidden', 'visible' => 0]);
+
+        $names = api::get_option_names([$hidden->id, 999999, $one->id]);
+
+        $this->assertSame([$hidden->id => 'Hidden', $one->id => 'One'], $names);
+    }
+
+    /**
+     * validate_ids() drops forged ids, ids from other categories and duplicates.
+     */
+    public function test_validate_ids(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $other = $generator->create_category();
+
+        $valid = $generator->create_option(['categoryid' => $category->id]);
+        $foreign = $generator->create_option(['categoryid' => $other->id]);
+
+        $result = api::validate_ids($category->id, [
+            $valid->id,
+            $valid->id,
+            $foreign->id,
+            999999,
+            -3,
+            0,
+            'abc',
+        ]);
+
+        $this->assertSame([$valid->id], $result);
+    }
+
+    /**
+     * encode_ids() and decode_ids() implement the comma-wrapped CSV convention.
+     */
+    public function test_encode_decode_ids(): void {
+        $this->assertSame('', api::encode_ids([]));
+        $this->assertSame('', api::encode_ids([0, -1]));
+        $this->assertSame(',3,7,12,', api::encode_ids([3, 7, 12]));
+        $this->assertSame(',3,7,', api::encode_ids([3, 7, 3]));
+
+        $this->assertSame([], api::decode_ids(null));
+        $this->assertSame([], api::decode_ids(''));
+        $this->assertSame([], api::decode_ids(',,'));
+        $this->assertSame([3, 7, 12], api::decode_ids(',3,7,12,'));
+        $this->assertSame([3, 7, 12], api::decode_ids('3,7,12'));
+
+        $this->assertSame([3, 7, 12], api::decode_ids(api::encode_ids([3, 7, 12])));
+    }
+
+    /**
+     * Inserts a tipmultiselect profile field definition.
+     *
+     * @param  string $param1 Bound category id as stored in param1.
+     * @return int The field id.
+     */
+    private function create_profile_field(string $param1 = ''): int {
+        global $DB;
+
+        $categoryid = $DB->insert_record('user_info_category', (object) ['name' => 'Other', 'sortorder' => 1]);
+        return (int) $DB->insert_record('user_info_field', (object) [
+            'shortname' => 'field' . rand(1, 100000),
+            'name' => 'Field',
+            'datatype' => 'tipmultiselect',
+            'description' => '',
+            'descriptionformat' => FORMAT_HTML,
+            'categoryid' => $categoryid,
+            'sortorder' => 1,
+            'required' => 0,
+            'locked' => 0,
+            'visible' => 2,
+            'forceunique' => 0,
+            'signup' => 0,
+            'defaultdata' => '',
+            'defaultdataformat' => FORMAT_HTML,
+            'param1' => $param1,
+        ]);
+    }
+
+    /**
+     * Stores a profile field value for a user.
+     *
+     * @param  int    $fieldid Profile field id.
+     * @param  int    $userid  User id.
+     * @param  string $csv     Stored CSV value.
+     * @return void
+     */
+    private function set_profile_data(int $fieldid, int $userid, string $csv): void {
+        global $DB;
+
+        $DB->insert_record('user_info_data', (object) [
+            'userid' => $userid,
+            'fieldid' => $fieldid,
+            'data' => $csv,
+            'dataformat' => 0,
+        ]);
+    }
+
+    /**
+     * Inserts a tipmultiselect course custom field definition.
+     *
+     * @param  int $categoryid Bound option category id stored in configdata.
+     * @return int The field id.
+     */
+    private function create_course_field(int $categoryid = 0): int {
+        global $DB;
+
+        $now = time();
+        $cfcategoryid = $DB->insert_record('customfield_category', (object) [
+            'name' => 'Course fields',
+            'component' => 'core_course',
+            'area' => 'course',
+            'contextid' => \context_system::instance()->id,
+            'sortorder' => 0,
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ]);
+        return (int) $DB->insert_record('customfield_field', (object) [
+            'shortname' => 'field' . rand(1, 100000),
+            'name' => 'Field',
+            'type' => 'tipmultiselect',
+            'categoryid' => $cfcategoryid,
+            'configdata' => json_encode(['categoryid' => $categoryid]),
+            'sortorder' => 0,
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ]);
+    }
+
+    /**
+     * Stores a course custom field value.
+     *
+     * @param  int    $fieldid  Custom field id.
+     * @param  int    $courseid Course id.
+     * @param  string $csv      Stored CSV value.
+     * @return void
+     */
+    private function set_course_data(int $fieldid, int $courseid, string $csv): void {
+        global $DB;
+
+        $now = time();
+        $DB->insert_record('customfield_data', (object) [
+            'fieldid' => $fieldid,
+            'instanceid' => $courseid,
+            'contextid' => \context_course::instance($courseid)->id,
+            'charvalue' => $csv,
+            'value' => $csv,
+            'valueformat' => 0,
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ]);
+    }
+
+    /**
+     * Inserts a tipmultiselect profile field with stored user data.
+     *
+     * @param  string $csv    Stored CSV value.
+     * @param  string $param1 Bound category id as stored in param1.
+     * @return void
+     */
+    private function insert_profile_reference(string $csv, string $param1 = ''): void {
+        $fieldid = $this->create_profile_field($param1);
+        if ($csv !== '') {
+            $user = $this->getDataGenerator()->create_user();
+            $this->set_profile_data($fieldid, (int) $user->id, $csv);
+        }
+    }
+
+    /**
+     * Inserts a tipmultiselect custom field with stored data.
+     *
+     * @param  string $csv        Stored CSV value.
+     * @param  int    $categoryid Bound option category id stored in configdata.
+     * @return void
+     */
+    private function insert_customfield_reference(string $csv, int $categoryid = 0): void {
+        $fieldid = $this->create_course_field($categoryid);
+        if ($csv !== '') {
+            $course = $this->getDataGenerator()->create_course();
+            $this->set_course_data($fieldid, (int) $course->id, $csv);
+        }
+    }
+
+    /**
+     * get_matching_users() matches users and courses through the same category.
+     */
+    public function test_get_matching_users(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id, 'name' => 'A']);
+        $b = $generator->create_option(['categoryid' => $category->id, 'name' => 'B']);
+
+        $othercategory = $generator->create_category();
+        $c = $generator->create_option(['categoryid' => $othercategory->id, 'name' => 'C']);
+
+        $profilefield = $this->create_profile_field((string) $category->id);
+        $otherprofilefield = $this->create_profile_field((string) $othercategory->id);
+
+        $course = $this->getDataGenerator()->create_course();
+        $coursefield = $this->create_course_field($category->id);
+        $this->set_course_data($coursefield, (int) $course->id, api::encode_ids([$a->id]));
+
+        $matcher = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($profilefield, (int) $matcher->id, api::encode_ids([$a->id, $b->id]));
+
+        $nonmatcher = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($profilefield, (int) $nonmatcher->id, api::encode_ids([$b->id]));
+
+        // Same option id stored in a field bound to ANOTHER category must not match.
+        $crosscategory = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($otherprofilefield, (int) $crosscategory->id, api::encode_ids([$a->id]));
+
+        $this->assertSame([(int) $matcher->id], api::get_matching_users((int) $course->id));
+
+        // A second course field bound to the other category adds its own matches.
+        $coursefield2 = $this->create_course_field($othercategory->id);
+        $this->set_course_data($coursefield2, (int) $course->id, api::encode_ids([$c->id]));
+
+        $viaother = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($otherprofilefield, (int) $viaother->id, api::encode_ids([$c->id]));
+
+        $this->assertEqualsCanonicalizing(
+            [(int) $matcher->id, (int) $viaother->id],
+            api::get_matching_users((int) $course->id)
+        );
+
+        // Deleted users are excluded.
+        $DB->set_field('user', 'deleted', 1, ['id' => $matcher->id]);
+        $this->assertSame([(int) $viaother->id], api::get_matching_users((int) $course->id));
+    }
+
+    /**
+     * get_matching_users() returns an empty list when the course selects nothing.
+     */
+    public function test_get_matching_users_empty_course(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id]);
+
+        $profilefield = $this->create_profile_field((string) $category->id);
+        $user = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($profilefield, (int) $user->id, api::encode_ids([$a->id]));
+
+        // Course without any tipmultiselect data.
+        $course = $this->getDataGenerator()->create_course();
+        $this->assertSame([], api::get_matching_users((int) $course->id));
+
+        // Course field exists but with an empty selection.
+        $coursefield = $this->create_course_field($category->id);
+        $this->set_course_data($coursefield, (int) $course->id, '');
+        $this->assertSame([], api::get_matching_users((int) $course->id));
+    }
+
+    /**
+     * is_option_referenced() detects profile and custom field data, with exact id matching.
+     */
+    public function test_is_option_referenced(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $option = $generator->create_option(['categoryid' => $category->id]);
+
+        $this->assertFalse(api::is_option_referenced($option->id));
+
+        // A partial id match must not count: ",<id>0," does not reference <id>.
+        $this->insert_profile_reference(',' . $option->id . '0,');
+        $this->assertFalse(api::is_option_referenced($option->id));
+
+        $this->insert_profile_reference(api::encode_ids([$option->id]));
+        $this->assertTrue(api::is_option_referenced($option->id));
+
+        $other = $generator->create_option(['categoryid' => $category->id]);
+        $this->assertFalse(api::is_option_referenced($other->id));
+
+        $this->insert_customfield_reference(api::encode_ids([$other->id]));
+        $this->assertTrue(api::is_option_referenced($other->id));
+    }
+
+    /**
+     * is_category_in_use() detects configured fields and referenced options.
+     */
+    public function test_is_category_in_use(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $fresh = $generator->create_category();
+        $this->assertFalse(api::is_category_in_use($fresh->id));
+
+        // Configured in a profile field definition.
+        $byprofile = $generator->create_category();
+        $this->insert_profile_reference('', (string) $byprofile->id);
+        $this->assertTrue(api::is_category_in_use($byprofile->id));
+
+        // Configured in a custom field definition.
+        $bycustom = $generator->create_category();
+        $this->insert_customfield_reference('', $bycustom->id);
+        $this->assertTrue(api::is_category_in_use($bycustom->id));
+
+        // Not configured anywhere, but one of its options is referenced.
+        $byoption = $generator->create_category();
+        $option = $generator->create_option(['categoryid' => $byoption->id]);
+        $this->insert_profile_reference(api::encode_ids([$option->id]));
+        $this->assertTrue(api::is_category_in_use($byoption->id));
+    }
+
+    /**
+     * Names with multilang syntax resolve to the current language.
+     */
+    public function test_names_resolve_multilang(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/filterlib.php');
+
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        set_config('filterall', 1);
+        set_config('stringfilters', 'multilang');
+        \filter_manager::reset_caches();
+
+        $name = '<span lang="en" class="multilang">Marketing EN</span>'
+            . '<span lang="es" class="multilang">Marketing ES</span>';
+        $category = $generator->create_category(['name' => $name]);
+        $option = $generator->create_option(['categoryid' => $category->id, 'name' => $name]);
+
+        // Tests run with language 'en': the English span must win.
+        $this->assertSame('Marketing EN', api::get_categories()[$category->id]);
+        $this->assertSame('Marketing EN', api::get_options($category->id)[$option->id]);
+        $this->assertSame('Marketing EN', api::get_option_names([$option->id])[$option->id]);
+    }
+}
