@@ -283,6 +283,219 @@ class api {
     }
 
     /**
+     * Returns the course custom fields available as course finder filters.
+     *
+     * Only tipmultiselect fields of the course area are considered. The
+     * admin setting local_tipmultiselect/filterfields (comma-separated
+     * field shortnames) restricts the list; when the setting has never
+     * been saved, all fields are enabled. Fields without a valid bound
+     * category are skipped.
+     *
+     * @return \stdClass[] Field descriptors (id, shortname, formatted name,
+     *                     categoryid) indexed by field id, in field order.
+     */
+    public static function get_filter_fields(): array {
+        $enabled = get_config('local_tipmultiselect', 'filterfields');
+        if ($enabled === false) {
+            return self::get_course_fields();
+        }
+
+        $enabledshortnames = array_values(array_filter(array_map('trim', explode(',', (string) $enabled))));
+        return array_filter(
+            self::get_course_fields(),
+            fn(\stdClass $field): bool => in_array($field->shortname, $enabledshortnames, true)
+        );
+    }
+
+    /**
+     * Returns all valid tipmultiselect course custom fields, unfiltered.
+     *
+     * Used to build the filterfields admin setting choices; consumers of
+     * the course finder must use get_filter_fields() instead, which
+     * applies that setting. Fields without a valid bound category are
+     * skipped.
+     *
+     * @return \stdClass[] Field descriptors (id, shortname, formatted name,
+     *                     categoryid) indexed by field id, in field order.
+     */
+    public static function get_course_fields(): array {
+        global $DB;
+
+        $sql = "SELECT cff.id, cff.shortname, cff.name, cff.configdata
+                  FROM {customfield_field} cff
+                  JOIN {customfield_category} cfc ON cfc.id = cff.categoryid
+                 WHERE cff.type = :type
+                       AND cfc.component = :component
+                       AND cfc.area = :area
+              ORDER BY cff.sortorder ASC, cff.id ASC";
+        $records = $DB->get_records_sql($sql, [
+            'type' => 'tipmultiselect',
+            'component' => 'core_course',
+            'area' => 'course',
+        ]);
+
+        $fields = [];
+        foreach ($records as $record) {
+            $configdata = json_decode($record->configdata ?: '{}', true);
+            $categoryid = (int) ($configdata['categoryid'] ?? 0);
+            if ($categoryid <= 0) {
+                continue;
+            }
+            $fields[(int) $record->id] = (object) [
+                'id' => (int) $record->id,
+                'shortname' => $record->shortname,
+                'name' => self::format_name($record->name),
+                'categoryid' => $categoryid,
+            ];
+        }
+        return $fields;
+    }
+
+    /**
+     * Returns the user's profile values mapped onto the course finder filters.
+     *
+     * For each enabled filter field, the values of the user's tipmultiselect
+     * profile fields bound to the SAME option category are merged.
+     *
+     * @param  int $userid User id.
+     * @return int[][] Option ids indexed by course custom field id.
+     */
+    public static function get_profile_prefill(int $userid): array {
+        global $DB;
+
+        $fields = self::get_filter_fields();
+        if ($fields === []) {
+            return [];
+        }
+
+        $sql = "SELECT uif.id, uif.param1, uda.data
+                  FROM {user_info_field} uif
+                  JOIN {user_info_data} uda ON uda.fieldid = uif.id AND uda.userid = :userid
+                 WHERE uif.datatype = :datatype";
+        $records = $DB->get_records_sql($sql, ['userid' => $userid, 'datatype' => 'tipmultiselect']);
+
+        $valuesbycategory = [];
+        foreach ($records as $record) {
+            $categoryid = (int) $record->param1;
+            $optionids = self::decode_ids($record->data);
+            if ($categoryid <= 0 || $optionids === []) {
+                continue;
+            }
+            $valuesbycategory[$categoryid] = array_unique(
+                array_merge($valuesbycategory[$categoryid] ?? [], $optionids)
+            );
+        }
+
+        $prefill = [];
+        foreach ($fields as $field) {
+            if (!empty($valuesbycategory[$field->categoryid])) {
+                $prefill[$field->id] = array_values($valuesbycategory[$field->categoryid]);
+            }
+        }
+        return $prefill;
+    }
+
+    /**
+     * Returns the visible courses matching the given course finder filters.
+     *
+     * Semantics: OR within a field (the course has ANY of the selected
+     * options) and AND between fields. Filters on unknown or disabled
+     * fields, and forged option ids, are discarded. With no effective
+     * filter the result is empty (the finder never lists the whole
+     * catalogue). The site course and hidden courses are excluded.
+     *
+     * This method encapsulates all the search SQL: if mapping tables are
+     * ever introduced for performance, only this method changes.
+     *
+     * @param  int[][] $filters Option ids indexed by course custom field id.
+     * @param  int     $limit   Maximum number of courses (0 = no limit).
+     * @param  int     $offset  Number of courses to skip.
+     * @return \stdClass[] Course records (id, fullname, shortname, category)
+     *                     indexed by id, ordered by fullname.
+     */
+    public static function get_matching_courses(array $filters, int $limit = 0, int $offset = 0): array {
+        global $DB;
+
+        $query = self::build_courses_where($filters);
+        if ($query === null) {
+            return [];
+        }
+        [$where, $params] = $query;
+
+        $sql = "SELECT c.id, c.fullname, c.shortname, c.category
+                  FROM {course} c
+                 WHERE $where
+              ORDER BY c.fullname ASC, c.id ASC";
+        return $DB->get_records_sql($sql, $params, $offset, $limit);
+    }
+
+    /**
+     * Counts the visible courses matching the given course finder filters.
+     *
+     * @param  int[][] $filters Option ids indexed by course custom field id.
+     * @return int The number of matching courses.
+     */
+    public static function count_matching_courses(array $filters): int {
+        global $DB;
+
+        $query = self::build_courses_where($filters);
+        if ($query === null) {
+            return 0;
+        }
+        [$where, $params] = $query;
+
+        return $DB->count_records_sql("SELECT COUNT(1) FROM {course} c WHERE $where", $params);
+    }
+
+    /**
+     * Builds the WHERE clause of the course finder query.
+     *
+     * @param  int[][] $filters Option ids indexed by course custom field id.
+     * @return array|null [where sql, params], or null when no filter survives sanitising.
+     */
+    private static function build_courses_where(array $filters): ?array {
+        global $DB;
+
+        $fields = self::get_filter_fields();
+
+        $where = ['c.visible = 1', 'c.id <> :siteid'];
+        $params = ['siteid' => SITEID];
+        $index = 0;
+        $hasfilter = false;
+
+        foreach ($filters as $fieldid => $optionids) {
+            $fieldid = (int) $fieldid;
+            if (!isset($fields[$fieldid])) {
+                continue;
+            }
+            $optionids = self::validate_ids($fields[$fieldid]->categoryid, (array) $optionids);
+            if ($optionids === []) {
+                continue;
+            }
+
+            $likes = [];
+            foreach ($optionids as $optionid) {
+                $likes[] = $DB->sql_like('cfd.charvalue', ":val{$index}");
+                $params["val{$index}"] = '%,' . $optionid . ',%';
+                $index++;
+            }
+            $params["field{$index}"] = $fieldid;
+            $where[] = "EXISTS (SELECT 1
+                                  FROM {customfield_data} cfd
+                                 WHERE cfd.fieldid = :field{$index}
+                                       AND cfd.instanceid = c.id
+                                       AND (" . implode(' OR ', $likes) . '))';
+            $index++;
+            $hasfilter = true;
+        }
+
+        if (!$hasfilter) {
+            return null;
+        }
+        return [implode(' AND ', $where), $params];
+    }
+
+    /**
      * Encodes option ids into the shared comma-wrapped CSV storage format.
      *
      * The leading and trailing commas make SQL matching exact:

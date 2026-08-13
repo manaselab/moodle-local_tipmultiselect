@@ -209,10 +209,11 @@ final class api_test extends advanced_testcase {
     /**
      * Inserts a tipmultiselect course custom field definition.
      *
-     * @param  int $categoryid Bound option category id stored in configdata.
+     * @param  int         $categoryid Bound option category id stored in configdata.
+     * @param  string|null $shortname  Field shortname (random when null).
      * @return int The field id.
      */
-    private function create_course_field(int $categoryid = 0): int {
+    private function create_course_field(int $categoryid = 0, ?string $shortname = null): int {
         global $DB;
 
         $now = time();
@@ -226,8 +227,8 @@ final class api_test extends advanced_testcase {
             'timemodified' => $now,
         ]);
         return (int) $DB->insert_record('customfield_field', (object) [
-            'shortname' => 'field' . rand(1, 100000),
-            'name' => 'Field',
+            'shortname' => $shortname ?? 'field' . rand(1, 100000),
+            'name' => 'Field ' . ($shortname ?? ''),
             'type' => 'tipmultiselect',
             'categoryid' => $cfcategoryid,
             'configdata' => json_encode(['categoryid' => $categoryid]),
@@ -340,6 +341,139 @@ final class api_test extends advanced_testcase {
         // Deleted users are excluded.
         $DB->set_field('user', 'deleted', 1, ['id' => $matcher->id]);
         $this->assertSame([(int) $viaother->id], api::get_matching_users((int) $course->id));
+    }
+
+    /**
+     * get_filter_fields() lists course fields and honours the admin setting.
+     */
+    public function test_get_filter_fields(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $cat1 = $generator->create_category();
+        $cat2 = $generator->create_category();
+
+        $fielda = $this->create_course_field($cat1->id, 'areas');
+        $fieldb = $this->create_course_field($cat2->id, 'spaces');
+        $this->create_course_field(0, 'broken');
+
+        // Setting never saved: all valid fields enabled; broken one skipped.
+        $fields = api::get_filter_fields();
+        $this->assertSame([$fielda, $fieldb], array_keys($fields));
+        $this->assertSame($cat1->id, $fields[$fielda]->categoryid);
+        $this->assertSame('spaces', $fields[$fieldb]->shortname);
+
+        // Setting restricts by shortname.
+        set_config('filterfields', 'spaces', 'local_tipmultiselect');
+        $this->assertSame([$fieldb], array_keys(api::get_filter_fields()));
+
+        // Explicitly empty setting disables all.
+        set_config('filterfields', '', 'local_tipmultiselect');
+        $this->assertSame([], api::get_filter_fields());
+    }
+
+    /**
+     * get_profile_prefill() maps profile values onto filter fields by category.
+     */
+    public function test_get_profile_prefill(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $cat1 = $generator->create_category();
+        $cat2 = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $cat1->id]);
+        $b = $generator->create_option(['categoryid' => $cat1->id]);
+        $generator->create_option(['categoryid' => $cat2->id]);
+
+        $coursefield1 = $this->create_course_field($cat1->id, 'areas');
+        $this->create_course_field($cat2->id, 'spaces');
+
+        $profilefield = $this->create_profile_field((string) $cat1->id);
+        $user = $this->getDataGenerator()->create_user();
+        $this->set_profile_data($profilefield, (int) $user->id, api::encode_ids([$a->id, $b->id]));
+
+        // Only the field sharing the category is prefilled.
+        $this->assertSame([$coursefield1 => [$a->id, $b->id]], api::get_profile_prefill((int) $user->id));
+
+        // A user without profile values gets nothing.
+        $other = $this->getDataGenerator()->create_user();
+        $this->assertSame([], api::get_profile_prefill((int) $other->id));
+    }
+
+    /**
+     * get_matching_courses() applies OR within a field and AND between fields.
+     */
+    public function test_get_matching_courses(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $cat1 = $generator->create_category();
+        $cat2 = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $cat1->id]);
+        $b = $generator->create_option(['categoryid' => $cat1->id]);
+        $x = $generator->create_option(['categoryid' => $cat2->id]);
+
+        $fieldareas = $this->create_course_field($cat1->id, 'areas');
+        $fieldspaces = $this->create_course_field($cat2->id, 'spaces');
+
+        $withaandx = $this->getDataGenerator()->create_course(['fullname' => 'Course A+X']);
+        $this->set_course_data($fieldareas, (int) $withaandx->id, api::encode_ids([$a->id]));
+        $this->set_course_data($fieldspaces, (int) $withaandx->id, api::encode_ids([$x->id]));
+
+        $withb = $this->getDataGenerator()->create_course(['fullname' => 'Course B']);
+        $this->set_course_data($fieldareas, (int) $withb->id, api::encode_ids([$b->id]));
+
+        $hidden = $this->getDataGenerator()->create_course(['fullname' => 'Hidden', 'visible' => 0]);
+        $this->set_course_data($fieldareas, (int) $hidden->id, api::encode_ids([$a->id]));
+
+        // OR within a field.
+        $courses = api::get_matching_courses([$fieldareas => [$a->id, $b->id]]);
+        $this->assertEqualsCanonicalizing(
+            [(int) $withaandx->id, (int) $withb->id],
+            array_map('intval', array_keys($courses))
+        );
+
+        // AND between fields.
+        $courses = api::get_matching_courses([$fieldareas => [$a->id, $b->id], $fieldspaces => [$x->id]]);
+        $this->assertSame([(int) $withaandx->id], array_map('intval', array_keys($courses)));
+
+        // Hidden courses never match.
+        $courses = api::get_matching_courses([$fieldareas => [$a->id]]);
+        $this->assertSame([(int) $withaandx->id], array_map('intval', array_keys($courses)));
+    }
+
+    /**
+     * get_matching_courses() sanitises filters and paginates.
+     */
+    public function test_get_matching_courses_sanitising_and_pagination(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $cat1 = $generator->create_category();
+        $cat2 = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $cat1->id]);
+        $foreign = $generator->create_option(['categoryid' => $cat2->id]);
+
+        $fieldareas = $this->create_course_field($cat1->id, 'areas');
+
+        $course1 = $this->getDataGenerator()->create_course(['fullname' => 'Alpha']);
+        $course2 = $this->getDataGenerator()->create_course(['fullname' => 'Beta']);
+        $this->set_course_data($fieldareas, (int) $course1->id, api::encode_ids([$a->id]));
+        $this->set_course_data($fieldareas, (int) $course2->id, api::encode_ids([$a->id]));
+
+        // No filters, forged ids only, unknown field or foreign-category ids: empty.
+        $this->assertSame([], api::get_matching_courses([]));
+        $this->assertSame(0, api::count_matching_courses([]));
+        $this->assertSame([], api::get_matching_courses([$fieldareas => [999999]]));
+        $this->assertSame([], api::get_matching_courses([999999 => [$a->id]]));
+        $this->assertSame([], api::get_matching_courses([$fieldareas => [$foreign->id]]));
+
+        // Count and pagination ordered by fullname.
+        $this->assertSame(2, api::count_matching_courses([$fieldareas => [$a->id]]));
+        $page1 = api::get_matching_courses([$fieldareas => [$a->id]], 1, 0);
+        $page2 = api::get_matching_courses([$fieldareas => [$a->id]], 1, 1);
+        $this->assertSame([(int) $course1->id], array_map('intval', array_keys($page1)));
+        $this->assertSame([(int) $course2->id], array_map('intval', array_keys($page2)));
     }
 
     /**

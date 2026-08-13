@@ -1,0 +1,57 @@
+@local @local_tipmultiselect @javascript
+Feature: Find courses by multiselect fields
+  In order to find the courses that match my interests
+  As a user
+  I need to filter courses by the shared multiselect fields
+
+  Background:
+    Given the following "local_tipmultiselect > categories" exist:
+      | shortname | name      |
+      | interests | Interests |
+    And the following "local_tipmultiselect > options" exist:
+      | category  | shortname | name   |
+      | interests | music     | Music  |
+      | interests | sports    | Sports |
+    And the following "courses" exist:
+      | fullname     | shortname |
+      | Music course | C1        |
+      | Other course | C2        |
+    And I log in as "admin"
+    # Create the course custom field via UI choosing the category by name.
+    And I navigate to "Courses > Default settings > Course custom fields" in site administration
+    And I click on "Add a new custom field" "link"
+    And I click on "Multiselect (shared options)" "link"
+    And I set the following fields to these values:
+      | Name            | Areas     |
+      | Short name      | areas     |
+      | Option category | Interests |
+    And I click on "Save changes" "button" in the "Adding a new Multiselect (shared options)" "dialogue"
+    # Tag the first course with Music.
+    And I am on the "C1" "course editing" page
+    And I expand all fieldsets
+    And I set the field "Areas" to "Music"
+    And I press "Save and display"
+
+  Scenario: Search courses by a multiselect filter
+    When I am on the "/local/tipmultiselect/courses.php" page
+    And I set the field "Areas" to "Music"
+    And I press "Search"
+    Then I should see "Music course"
+    And I should not see "Other course"
+
+  Scenario: Prefill the filters with my profile values
+    Given I navigate to "Users > Accounts > User profile fields" in site administration
+    And I set the field "datatype" to "Multiselect (shared options)"
+    And I set the following fields to these values:
+      | Short name (must be unique) | interests |
+      | Name                        | Interests |
+      | Option category             | Interests |
+    And I press "Save changes"
+    And I open my profile in edit mode
+    And I set the field "Interests" to "Music"
+    And I press "Update profile"
+    When I am on the "/local/tipmultiselect/courses.php" page
+    And I press "Use my profile values"
+    And I press "Search"
+    Then I should see "Music course"
+    And I should not see "Other course"

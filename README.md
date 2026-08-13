@@ -20,6 +20,11 @@ mismas opciones. No modifica el núcleo de Moodle ni el tema.
   filter_multilang2, también puede usarse la sintaxis `{mlang}`.
 - Protege los datos existentes: una opción ya usada no se puede borrar (se
   oculta), y una categoría en uso no se puede eliminar.
+- Incluye un **buscador de cursos** (`/local/tipmultiselect/courses.php`,
+  enlazado desde el perfil de cada usuario) que filtra por los campos de
+  curso multiselección: un filtro por campo, con OR dentro de un campo y
+  AND entre campos, y un botón "Usar mis valores del perfil" que
+  pre-rellena los filtros con las selecciones del perfil del usuario.
 
 ## Cómo funciona
 
@@ -52,10 +57,13 @@ mismas opciones. No modifica el núcleo de Moodle ni el tema.
 
 ## Ajustes
 
-La gestión de categorías y opciones está en
-**Administración del sitio › Extensiones › Extensiones locales › Opciones de
-campos multiselección** (requiere permisos de administración del sitio).
-El plugin no tiene otros ajustes.
+En **Administración del sitio › Extensiones › Extensiones locales › Opciones
+de campos multiselección** (requiere permisos de administración del sitio):
+
+| Ajuste | Efecto |
+|---|---|
+| **Multiselect option categories** | Gestión de categorías de opciones y sus valores. |
+| **Campos disponibles en el buscador de cursos** | Qué campos de curso multiselección se ofrecen como filtros en el buscador. Por defecto, todos. Nota: una vez guardado, los campos creados después quedan sin seleccionar hasta volver a guardar. |
 
 ## Desinstalación
 

@@ -2,6 +2,29 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.2.0 — 2026-08-13 (`2026081300`)
+
+Minor release: course finder. Requires Moodle 4.5+.
+
+### Added
+
+- **Course finder** — a new page (linked from each user's profile) where
+  authenticated users search courses by the multiselect course fields: one
+  filter per field, ANY-of semantics within a field, ALL-of between fields,
+  shareable URLs and pagination. Only visible courses are listed.
+- **"Use my profile values"** — one click prefills the filters with the
+  user's profile selections (fields sharing the same option category); the
+  prefilled values can be adjusted before searching.
+- **New admin setting** — "Fields available in the course finder" selects
+  which multiselect course fields are offered as filters (default: all).
+  Note: once saved, fields created afterwards stay unselected until the
+  setting is saved again.
+
+### Notes
+
+- Only fields of type "Multiselect (shared options)" are offered as
+  filters; other custom field types are not searchable yet.
+
 ## 0.1.0 — 2026-08-12 (`2026081200`)
 
 Initial release: shared catalogue of option categories for the

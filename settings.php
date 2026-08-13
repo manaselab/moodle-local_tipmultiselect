@@ -25,10 +25,35 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
-    $ADMIN->add('localplugins', new admin_externalpage(
+    $ADMIN->add('localplugins', new admin_category(
+        'local_tipmultiselect_category',
+        get_string('pluginname', 'local_tipmultiselect')
+    ));
+
+    $ADMIN->add('local_tipmultiselect_category', new admin_externalpage(
         'local_tipmultiselect_manage',
         get_string('managecategories', 'local_tipmultiselect'),
         new moodle_url('/local/tipmultiselect/manage.php'),
         'moodle/site:config'
     ));
+
+    $settings = new admin_settingpage(
+        'local_tipmultiselect_settings',
+        get_string('settings'),
+        'moodle/site:config'
+    );
+    if ($ADMIN->fulltree) {
+        $choices = [];
+        foreach (local_tipmultiselect\api::get_course_fields() as $field) {
+            $choices[$field->shortname] = $field->name . ' (' . s($field->shortname) . ')';
+        }
+        $settings->add(new admin_setting_configmulticheckbox(
+            'local_tipmultiselect/filterfields',
+            get_string('filterfields', 'local_tipmultiselect'),
+            get_string('filterfields_desc', 'local_tipmultiselect'),
+            array_fill_keys(array_keys($choices), 1),
+            $choices
+        ));
+    }
+    $ADMIN->add('local_tipmultiselect_category', $settings);
 }

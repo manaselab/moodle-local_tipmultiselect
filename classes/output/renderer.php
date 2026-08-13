@@ -59,4 +59,17 @@ class renderer extends plugin_renderer_base {
             $view->export_for_template($this)
         );
     }
+
+    /**
+     * Renders the course finder results view.
+     *
+     * @param  courses_view $view The view to render.
+     * @return string The rendered HTML.
+     */
+    public function render_courses_view(courses_view $view): string {
+        return $this->render_from_template(
+            'local_tipmultiselect/courses_view',
+            $view->export_for_template($this)
+        );
+    }
 }
