@@ -22,9 +22,11 @@ mismas opciones. No modifica el núcleo de Moodle ni el tema.
   oculta), y una categoría en uso no se puede eliminar.
 - Incluye un **buscador de cursos** (`/local/tipmultiselect/courses.php`,
   enlazado desde el perfil de cada usuario) que filtra por los campos de
-  curso multiselección: un filtro por campo, con OR dentro de un campo y
-  AND entre campos, y un botón "Usar mis valores del perfil" que
-  pre-rellena los filtros con las selecciones del perfil del usuario.
+  curso multiselección y también por los campos de curso del núcleo de
+  tipo menú desplegable (selección múltiple), casilla (cualquiera/sí/no) y
+  fecha (rango desde/hasta): OR dentro de un campo, AND entre campos, y un
+  botón "Usar mis valores del perfil" que pre-rellena los filtros
+  multiselección con las selecciones del perfil del usuario.
 
 ## Cómo funciona
 

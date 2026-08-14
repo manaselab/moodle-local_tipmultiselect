@@ -214,6 +214,18 @@ final class api_test extends advanced_testcase {
      * @return int The field id.
      */
     private function create_course_field(int $categoryid = 0, ?string $shortname = null): int {
+        return $this->create_core_field('tipmultiselect', ['categoryid' => $categoryid], $shortname);
+    }
+
+    /**
+     * Inserts a course custom field definition of any type.
+     *
+     * @param  string      $type       Custom field type name.
+     * @param  array       $configdata Field configdata.
+     * @param  string|null $shortname  Field shortname (random when null).
+     * @return int The field id.
+     */
+    private function create_core_field(string $type, array $configdata = [], ?string $shortname = null): int {
         global $DB;
 
         $now = time();
@@ -229,10 +241,34 @@ final class api_test extends advanced_testcase {
         return (int) $DB->insert_record('customfield_field', (object) [
             'shortname' => $shortname ?? 'field' . rand(1, 100000),
             'name' => 'Field ' . ($shortname ?? ''),
-            'type' => 'tipmultiselect',
+            'type' => $type,
             'categoryid' => $cfcategoryid,
-            'configdata' => json_encode(['categoryid' => $categoryid]),
+            'configdata' => json_encode($configdata),
             'sortorder' => 0,
+            'timecreated' => $now,
+            'timemodified' => $now,
+        ]);
+    }
+
+    /**
+     * Stores an integer course custom field value (select, checkbox, date).
+     *
+     * @param  int $fieldid  Custom field id.
+     * @param  int $courseid Course id.
+     * @param  int $intvalue Stored integer value.
+     * @return void
+     */
+    private function set_course_intvalue(int $fieldid, int $courseid, int $intvalue): void {
+        global $DB;
+
+        $now = time();
+        $DB->insert_record('customfield_data', (object) [
+            'fieldid' => $fieldid,
+            'instanceid' => $courseid,
+            'contextid' => \context_course::instance($courseid)->id,
+            'intvalue' => $intvalue,
+            'value' => (string) $intvalue,
+            'valueformat' => 0,
             'timecreated' => $now,
             'timemodified' => $now,
         ]);
@@ -474,6 +510,172 @@ final class api_test extends advanced_testcase {
         $page2 = api::get_matching_courses([$fieldareas => [$a->id]], 1, 1);
         $this->assertSame([(int) $course1->id], array_map('intval', array_keys($page1)));
         $this->assertSame([(int) $course2->id], array_map('intval', array_keys($page2)));
+    }
+
+    /**
+     * The select filter matches by stored option index with OR semantics.
+     */
+    public function test_select_filter_matching(): void {
+        $this->resetAfterTest();
+
+        $fieldid = $this->create_core_field('select', ['options' => "Red\nBlue"], 'colours');
+
+        $red = $this->getDataGenerator()->create_course(['fullname' => 'Red course']);
+        $blue = $this->getDataGenerator()->create_course(['fullname' => 'Blue course']);
+        $this->set_course_intvalue($fieldid, (int) $red->id, 1);
+        $this->set_course_intvalue($fieldid, (int) $blue->id, 2);
+
+        $this->assertSame([(int) $red->id], array_map('intval', array_keys(api::get_matching_courses([$fieldid => [1]]))));
+        $this->assertCount(2, api::get_matching_courses([$fieldid => [1, 2]]));
+
+        // Forged indexes are discarded; with nothing left the search is empty.
+        $this->assertSame([], api::get_matching_courses([$fieldid => [9, -1]]));
+    }
+
+    /**
+     * The checkbox filter is a tri-state and ignores courses without data.
+     */
+    public function test_checkbox_filter_matching(): void {
+        $this->resetAfterTest();
+
+        $fieldid = $this->create_core_field('checkbox', [], 'certified');
+
+        $checked = $this->getDataGenerator()->create_course(['fullname' => 'Checked']);
+        $unchecked = $this->getDataGenerator()->create_course(['fullname' => 'Unchecked']);
+        $this->getDataGenerator()->create_course(['fullname' => 'No data']);
+        $this->set_course_intvalue($fieldid, (int) $checked->id, 1);
+        $this->set_course_intvalue($fieldid, (int) $unchecked->id, 0);
+
+        $this->assertSame(
+            [(int) $checked->id],
+            array_map('intval', array_keys(api::get_matching_courses([$fieldid => 1])))
+        );
+        // The "no" state only matches courses WITH a stored value of 0.
+        $this->assertSame(
+            [(int) $unchecked->id],
+            array_map('intval', array_keys(api::get_matching_courses([$fieldid => 0])))
+        );
+        // Anything else means "any": no effective filter, empty search.
+        $this->assertSame([], api::get_matching_courses([$fieldid => 'x']));
+    }
+
+    /**
+     * The date filter applies an optional inclusive range.
+     */
+    public function test_date_filter_matching(): void {
+        $this->resetAfterTest();
+
+        $fieldid = $this->create_core_field('date', [], 'opening');
+
+        $january = $this->getDataGenerator()->create_course(['fullname' => 'January']);
+        $march = $this->getDataGenerator()->create_course(['fullname' => 'March']);
+        $jants = make_timestamp(2026, 1, 15);
+        $marts = make_timestamp(2026, 3, 10);
+        $this->set_course_intvalue($fieldid, (int) $january->id, $jants);
+        $this->set_course_intvalue($fieldid, (int) $march->id, $marts);
+
+        $feb = make_timestamp(2026, 2, 1);
+
+        $this->assertSame(
+            [(int) $march->id],
+            array_map('intval', array_keys(api::get_matching_courses([$fieldid => ['from' => $feb]])))
+        );
+        $this->assertSame(
+            [(int) $january->id],
+            array_map('intval', array_keys(api::get_matching_courses([$fieldid => ['to' => $feb]])))
+        );
+        // The "to" bound includes the whole day.
+        $this->assertCount(1, api::get_matching_courses([$fieldid => ['from' => $marts, 'to' => $marts]]));
+        // Inverted range yields no results.
+        $this->assertSame([], api::get_matching_courses([$fieldid => ['from' => $marts, 'to' => $jants]]));
+    }
+
+    /**
+     * Filters of different field types combine with AND.
+     */
+    public function test_mixed_type_filters_combine_with_and(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id]);
+
+        $areasfield = $this->create_course_field($category->id, 'areas');
+        $selectfield = $this->create_core_field('select', ['options' => "Lab\nClassroom"], 'spacetype');
+
+        $both = $this->getDataGenerator()->create_course(['fullname' => 'Both']);
+        $this->set_course_data($areasfield, (int) $both->id, api::encode_ids([$a->id]));
+        $this->set_course_intvalue($selectfield, (int) $both->id, 1);
+
+        $onlyareas = $this->getDataGenerator()->create_course(['fullname' => 'Only areas']);
+        $this->set_course_data($areasfield, (int) $onlyareas->id, api::encode_ids([$a->id]));
+
+        $this->assertSame(
+            [(int) $both->id],
+            array_map('intval', array_keys(api::get_matching_courses([
+                $areasfield => [$a->id],
+                $selectfield => [1],
+            ])))
+        );
+    }
+
+    /**
+     * get_course_fields() lists the supported core types with their type.
+     */
+    public function test_get_course_fields_includes_core_types(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $tipfield = $this->create_course_field($category->id, 'areas');
+        $selectfield = $this->create_core_field('select', ['options' => "A\nB"], 'sel');
+        $checkboxfield = $this->create_core_field('checkbox', [], 'chk');
+        $datefield = $this->create_core_field('date', [], 'dat');
+        $this->create_core_field('text', [], 'txt');
+
+        $fields = api::get_course_fields();
+        $this->assertSame([$tipfield, $selectfield, $checkboxfield, $datefield], array_keys($fields));
+        $this->assertSame('select', $fields[$selectfield]->type);
+        $this->assertSame(['options' => "A\nB"], $fields[$selectfield]->configdata);
+    }
+
+    /**
+     * The course finder form keeps offering hidden options that are selected.
+     *
+     * Regression test: "use my profile values" pointing at an option hidden
+     * after being stored must still render the selection in the filter.
+     */
+    public function test_course_finder_form_keeps_hidden_selected_option(): void {
+        global $PAGE;
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $hidden = $generator->create_option(['categoryid' => $category->id, 'name' => 'Hidden', 'visible' => 0]);
+        $fieldid = $this->create_course_field($category->id, 'areas');
+
+        $PAGE->set_url(new \moodle_url('/local/tipmultiselect/courses.php'));
+        $fields = api::get_filter_fields();
+        $form = new \local_tipmultiselect\form\courses_filter_form(
+            new \moodle_url('/local/tipmultiselect/courses.php'),
+            ['fields' => $fields, 'filters' => [$fieldid => [$hidden->id]]],
+            'get'
+        );
+        $form->set_data(['field' . $fieldid => [$hidden->id]]);
+
+        $html = $form->render();
+        $this->assertMatchesRegularExpression(
+            '/<option value="' . $hidden->id . '"[^>]*selected[^>]*>Hidden</',
+            $html
+        );
+
+        // Without an applied filter the hidden option is not offered.
+        $emptyform = new \local_tipmultiselect\form\courses_filter_form(
+            new \moodle_url('/local/tipmultiselect/courses.php'),
+            ['fields' => $fields, 'filters' => []],
+            'get'
+        );
+        $this->assertStringNotContainsString('>Hidden<', $emptyform->render());
     }
 
     /**

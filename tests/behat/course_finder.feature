@@ -39,6 +39,34 @@ Feature: Find courses by multiselect fields
     Then I should see "Music course"
     And I should not see "Other course"
 
+  Scenario: Search courses by a core select filter combined with a multiselect one
+    # Create a core dropdown course field via UI.
+    Given I navigate to "Courses > Default settings > Course custom fields" in site administration
+    And I click on "Add a new custom field" "link"
+    And I click on "Dropdown menu" "link"
+    And I set the following fields to these values:
+      | Name       | Space |
+      | Short name | space |
+    And I set the field "Menu options (one per line)" to multiline:
+      """
+      Lab
+      Classroom
+      """
+    And I click on "Save changes" "button" in the "Adding a new Dropdown menu" "dialogue"
+    # Tag the second course with Classroom.
+    And I am on the "C2" "course editing" page
+    And I expand all fieldsets
+    And I set the field "Space" to "Classroom"
+    And I press "Save and display"
+    When I am on the "/local/tipmultiselect/courses.php" page
+    And I set the field "Space" to "Classroom"
+    And I press "Search"
+    Then I should see "Other course"
+    And I should not see "Music course"
+    When I set the field "Areas" to "Music"
+    And I press "Search"
+    Then I should see "No matching courses found."
+
   Scenario: Prefill the filters with my profile values
     Given I navigate to "Users > Accounts > User profile fields" in site administration
     And I set the field "datatype" to "Multiselect (shared options)"

@@ -25,6 +25,7 @@
 require_once(__DIR__ . '/../../config.php');
 
 use local_tipmultiselect\api;
+use local_tipmultiselect\coursefinder\filter_factory;
 use local_tipmultiselect\form\courses_filter_form;
 use local_tipmultiselect\output\courses_view;
 
@@ -35,13 +36,16 @@ $PAGE->set_context($context);
 
 $fields = api::get_filter_fields();
 
-// Sanitised filters from the request: [fieldid => [optionids]].
+// Sanitised filters from the request, read by each field type filter.
 $filters = [];
 foreach ($fields as $field) {
-    $submitted = optional_param_array('field' . $field->id, [], PARAM_INT);
-    $optionids = api::validate_ids($field->categoryid, $submitted);
-    if ($optionids !== []) {
-        $filters[$field->id] = $optionids;
+    $filter = filter_factory::get($field->type);
+    if ($filter === null) {
+        continue;
+    }
+    $value = $filter->read_value($field);
+    if ($value !== null) {
+        $filters[$field->id] = $value;
     }
 }
 
@@ -50,8 +54,13 @@ foreach ($fields as $field) {
 if (optional_param('myvalues', '', PARAM_RAW) !== '') {
     $prefillurl = new moodle_url('/local/tipmultiselect/courses.php');
     foreach (api::get_profile_prefill((int) $USER->id) as $fieldid => $optionids) {
-        foreach (array_values($optionids) as $position => $optionid) {
-            $prefillurl->param("field{$fieldid}[{$position}]", $optionid);
+        $field = $fields[$fieldid] ?? null;
+        $filter = $field === null ? null : filter_factory::get($field->type);
+        if ($filter === null) {
+            continue;
+        }
+        foreach ($filter->value_to_params($field, $optionids) as $name => $paramvalue) {
+            $prefillurl->param($name, $paramvalue);
         }
     }
     redirect($prefillurl);
@@ -62,20 +71,20 @@ $perpage = 20;
 
 // Canonical URL with the sanitised filters only (also used by the paging bar).
 $pageurl = new moodle_url('/local/tipmultiselect/courses.php');
-foreach ($filters as $fieldid => $optionids) {
-    foreach (array_values($optionids) as $position => $optionid) {
-        $pageurl->param("field{$fieldid}[{$position}]", $optionid);
+$formdata = [];
+foreach ($filters as $fieldid => $value) {
+    $field = $fields[$fieldid];
+    $filter = filter_factory::get($field->type);
+    foreach ($filter->value_to_params($field, $value) as $name => $paramvalue) {
+        $pageurl->param($name, $paramvalue);
     }
+    $formdata += $filter->value_to_formdata($field, $value);
 }
 $PAGE->set_url($pageurl);
 $PAGE->set_title(get_string('coursefinder', 'local_tipmultiselect'));
 $PAGE->set_heading(get_string('coursefinder', 'local_tipmultiselect'));
 
-$form = new courses_filter_form($pageurl, ['fields' => $fields], 'get');
-$formdata = [];
-foreach ($filters as $fieldid => $optionids) {
-    $formdata['field' . $fieldid] = $optionids;
-}
+$form = new courses_filter_form($pageurl, ['fields' => $fields, 'filters' => $filters], 'get');
 $form->set_data($formdata);
 
 $searched = $filters !== [];

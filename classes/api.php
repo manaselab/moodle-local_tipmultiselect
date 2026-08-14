@@ -25,6 +25,7 @@
 namespace local_tipmultiselect;
 
 use context_system;
+use local_tipmultiselect\coursefinder\filter_factory;
 use local_tipmultiselect\models\category;
 use local_tipmultiselect\models\option;
 
@@ -321,31 +322,33 @@ class api {
     public static function get_course_fields(): array {
         global $DB;
 
-        $sql = "SELECT cff.id, cff.shortname, cff.name, cff.configdata
+        [$typesql, $params] = $DB->get_in_or_equal(filter_factory::get_supported_types(), SQL_PARAMS_NAMED, 'type');
+        $params['component'] = 'core_course';
+        $params['area'] = 'course';
+
+        $sql = "SELECT cff.id, cff.shortname, cff.name, cff.type, cff.configdata
                   FROM {customfield_field} cff
                   JOIN {customfield_category} cfc ON cfc.id = cff.categoryid
-                 WHERE cff.type = :type
+                 WHERE cff.type $typesql
                        AND cfc.component = :component
                        AND cfc.area = :area
               ORDER BY cff.sortorder ASC, cff.id ASC";
-        $records = $DB->get_records_sql($sql, [
-            'type' => 'tipmultiselect',
-            'component' => 'core_course',
-            'area' => 'course',
-        ]);
+        $records = $DB->get_records_sql($sql, $params);
 
         $fields = [];
         foreach ($records as $record) {
-            $configdata = json_decode($record->configdata ?: '{}', true);
+            $configdata = json_decode($record->configdata ?: '{}', true) ?: [];
             $categoryid = (int) ($configdata['categoryid'] ?? 0);
-            if ($categoryid <= 0) {
+            if ($record->type === 'tipmultiselect' && $categoryid <= 0) {
                 continue;
             }
             $fields[(int) $record->id] = (object) [
                 'id' => (int) $record->id,
                 'shortname' => $record->shortname,
                 'name' => self::format_name($record->name),
+                'type' => $record->type,
                 'categoryid' => $categoryid,
+                'configdata' => $configdata,
             ];
         }
         return $fields;
@@ -454,8 +457,6 @@ class api {
      * @return array|null [where sql, params], or null when no filter survives sanitising.
      */
     private static function build_courses_where(array $filters): ?array {
-        global $DB;
-
         $fields = self::get_filter_fields();
 
         $where = ['c.visible = 1', 'c.id <> :siteid'];
@@ -463,29 +464,21 @@ class api {
         $index = 0;
         $hasfilter = false;
 
-        foreach ($filters as $fieldid => $optionids) {
-            $fieldid = (int) $fieldid;
-            if (!isset($fields[$fieldid])) {
+        foreach ($filters as $fieldid => $value) {
+            $field = $fields[(int) $fieldid] ?? null;
+            if ($field === null) {
                 continue;
             }
-            $optionids = self::validate_ids($fields[$fieldid]->categoryid, (array) $optionids);
-            if ($optionids === []) {
+            $filter = filter_factory::get($field->type);
+            if ($filter === null) {
                 continue;
             }
 
-            $likes = [];
-            foreach ($optionids as $optionid) {
-                $likes[] = $DB->sql_like('cfd.charvalue', ":val{$index}");
-                $params["val{$index}"] = '%,' . $optionid . ',%';
-                $index++;
+            $fragment = $filter->build_where($field, $value, $params, $index);
+            if ($fragment === '') {
+                continue;
             }
-            $params["field{$index}"] = $fieldid;
-            $where[] = "EXISTS (SELECT 1
-                                  FROM {customfield_data} cfd
-                                 WHERE cfd.fieldid = :field{$index}
-                                       AND cfd.instanceid = c.id
-                                       AND (" . implode(' OR ', $likes) . '))';
-            $index++;
+            $where[] = $fragment;
             $hasfilter = true;
         }
 

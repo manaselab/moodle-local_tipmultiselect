@@ -2,6 +2,35 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.3.0 — 2026-08-14 (`2026081400`)
+
+Minor release: course finder filters for core field types. Requires
+Moodle 4.5+.
+
+### Added
+
+- **Filters for core course custom fields** — the course finder now also
+  offers filters for fields of type dropdown menu (multiple pick, ANY-of),
+  checkbox (any / yes / no) and date (optional from/until range, inclusive
+  of the whole "until" day). Different fields still combine with ALL-of.
+- The "Fields available in the course finder" admin setting now lists the
+  fields of every supported type.
+
+### Fixed
+
+- **Selected options hidden in the catalogue now display in the finder
+  filters** — previously a selection pointing at a hidden option (e.g.
+  coming from "Use my profile values") was applied to the results but not
+  shown in the filter control.
+
+### Notes
+
+- Checkbox filters only compare courses with a stored value: a course that
+  never saved the field does not match "no".
+- Dropdown menu filters match by the option position stored by Moodle
+  core; reordering the options of the field redefines the meaning of
+  stored values (core behaviour).
+
 ## 0.2.0 — 2026-08-13 (`2026081300`)
 
 Minor release: course finder. Requires Moodle 4.5+.

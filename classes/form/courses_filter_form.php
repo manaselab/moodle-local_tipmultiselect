@@ -29,7 +29,7 @@ defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->libdir . '/formslib.php');
 
-use local_tipmultiselect\api;
+use local_tipmultiselect\coursefinder\filter_factory;
 use moodleform;
 
 /**
@@ -40,6 +40,7 @@ use moodleform;
  *
  * Custom data:
  * - fields: filter field descriptors as returned by api::get_filter_fields().
+ * - filters: currently applied filter values indexed by field id.
  *
  * @package    local_tipmultiselect
  * @copyright  2026 3iPunt (contacte@tresipunt.com)
@@ -54,14 +55,13 @@ class courses_filter_form extends moodleform {
     public function definition(): void {
         $mform = $this->_form;
 
+        $filters = $this->_customdata['filters'] ?? [];
         foreach ($this->_customdata['fields'] as $field) {
-            $mform->addElement(
-                'autocomplete',
-                'field' . $field->id,
-                $field->name,
-                api::get_options($field->categoryid),
-                ['multiple' => true]
-            );
+            $filter = filter_factory::get($field->type);
+            if ($filter === null) {
+                continue;
+            }
+            $filter->add_form_element($mform, $field, $filters[$field->id] ?? null);
         }
 
         $buttons = [];
