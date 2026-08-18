@@ -122,7 +122,6 @@ $view = new courses_view($items, $total, $searched, $pagingbarhtml);
 $renderer = $PAGE->get_renderer('local_tipmultiselect');
 
 echo $OUTPUT->header();
-echo $OUTPUT->heading(get_string('coursefinder', 'local_tipmultiselect'));
 $form->display();
 echo $renderer->render_courses_view($view);
 echo $OUTPUT->footer();

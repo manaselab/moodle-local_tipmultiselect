@@ -2,6 +2,15 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.4.2 — 2026-08-18 (`2026081802`)
+
+Patch release.
+
+### Fixed
+
+- **The course finder title no longer shows twice** — the page printed its
+  own heading on top of the one the theme already renders.
+
 ## 0.4.1 — 2026-08-18 (`2026081801`)
 
 Patch release: fixes surfaced by the first execution of the acceptance
