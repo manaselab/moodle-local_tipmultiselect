@@ -16,10 +16,13 @@ Feature: Find courses by multiselect fields
       | fullname     | shortname |
       | Music course | C1        |
       | Other course | C2        |
+    And the following "custom field categories" exist:
+      | name          | component   | area   | itemid |
+      | Course fields | core_course | course | 0      |
     And I log in as "admin"
     # Create the course custom field via UI choosing the category by name.
     And I navigate to "Courses > Default settings > Course custom fields" in site administration
-    And I click on "Add a new custom field" "link"
+    And I click on "Add field" "link"
     And I click on "Multiselect (shared options)" "link"
     And I set the following fields to these values:
       | Name            | Areas     |
@@ -33,7 +36,7 @@ Feature: Find courses by multiselect fields
     And I press "Save and display"
 
   Scenario: Search courses by a multiselect filter
-    When I am on the "/local/tipmultiselect/courses.php" page
+    When I visit "/local/tipmultiselect/courses.php"
     And I set the field "Areas" to "Music"
     And I press "Search"
     Then I should see "Music course"
@@ -42,7 +45,7 @@ Feature: Find courses by multiselect fields
   Scenario: Search courses by a core select filter combined with a multiselect one
     # Create a core dropdown course field via UI.
     Given I navigate to "Courses > Default settings > Course custom fields" in site administration
-    And I click on "Add a new custom field" "link"
+    And I click on "Add field" "link"
     And I click on "Dropdown menu" "link"
     And I set the following fields to these values:
       | Name       | Space |
@@ -58,7 +61,7 @@ Feature: Find courses by multiselect fields
     And I expand all fieldsets
     And I set the field "Space" to "Classroom"
     And I press "Save and display"
-    When I am on the "/local/tipmultiselect/courses.php" page
+    When I visit "/local/tipmultiselect/courses.php"
     And I set the field "Space" to "Classroom"
     And I press "Search"
     Then I should see "Other course"
@@ -75,14 +78,14 @@ Feature: Find courses by multiselect fields
       | category | shortname | name   |
       | skills   | coding    | Coding |
     And I navigate to "Courses > Default settings > Course custom fields" in site administration
-    And I click on "Add a new custom field" "link"
+    And I click on "Add field" "link"
     And I click on "Multiselect (shared options)" "link"
     And I set the following fields to these values:
       | Name            | Skills |
       | Short name      | skills |
       | Option category | Skills |
     And I click on "Save changes" "button" in the "Adding a new Multiselect (shared options)" "dialogue"
-    When I am on the "/local/tipmultiselect/courses.php" page
+    When I visit "/local/tipmultiselect/courses.php"
     And I set the field "Areas" to "Music"
     And I set the field "Skills" to "Coding"
     And I press "Search"
@@ -94,16 +97,18 @@ Feature: Find courses by multiselect fields
 
   Scenario: Prefill the filters with my profile values
     Given I navigate to "Users > Accounts > User profile fields" in site administration
-    And I set the field "datatype" to "Multiselect (shared options)"
+    And I click on "Create a new profile field" "link"
+    And I click on "Multiselect (shared options)" "link"
     And I set the following fields to these values:
-      | Short name (must be unique) | interests |
-      | Name                        | Interests |
-      | Option category             | Interests |
+      | Short name      | interests |
+      | Name            | Interests |
+      | Option category | Interests |
     And I press "Save changes"
     And I open my profile in edit mode
+    And I expand all fieldsets
     And I set the field "Interests" to "Music"
     And I press "Update profile"
-    When I am on the "/local/tipmultiselect/courses.php" page
+    When I visit "/local/tipmultiselect/courses.php"
     And I press "Use my profile values"
     And I press "Search"
     Then I should see "Music course"

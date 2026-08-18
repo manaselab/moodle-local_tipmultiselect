@@ -17,7 +17,7 @@ Feature: Manage shared multiselect option categories and options
     Given I log in as "admin"
     When I navigate to "Plugins > Local plugins > Multiselect option categories" in site administration
     Then I should see "Interests"
-    When I press "Add category"
+    When I click on "Add category" "link"
     And I set the following fields to these values:
       | Shortname | areas           |
       | Name      | Knowledge areas |
@@ -26,7 +26,7 @@ Feature: Manage shared multiselect option categories and options
     When I click on "Manage options" "link" in the "Interests" "table_row"
     Then I should see "Music"
     And I should see "Sports"
-    When I press "Add option"
+    When I click on "Add option" "link"
     And I set the following fields to these values:
       | Shortname | cinema |
       | Name      | Cinema |
@@ -46,13 +46,15 @@ Feature: Manage shared multiselect option categories and options
   Scenario: A user selects options in a multiselect profile field
     Given I log in as "admin"
     And I navigate to "Users > Accounts > User profile fields" in site administration
-    And I set the field "datatype" to "Multiselect (shared options)"
+    And I click on "Create a new profile field" "link"
+    And I click on "Multiselect (shared options)" "link"
     And I set the following fields to these values:
-      | Short name (must be unique) | interests |
-      | Name                        | Interests |
-      | Option category             | Interests |
+      | Short name      | interests |
+      | Name            | Interests |
+      | Option category | Interests |
     And I press "Save changes"
     When I open my profile in edit mode
+    And I expand all fieldsets
     And I set the field "Interests" to "Music, Sports"
     And I press "Update profile"
     And I follow "Profile" in the user menu

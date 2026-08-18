@@ -63,14 +63,18 @@ class behat_local_tipmultiselect_generator extends behat_generator_base {
     /**
      * Resolves an option category shortname to its id (used by switchids).
      *
-     * @param  string $shortname The category shortname.
+     * Overrides the base course-category lookup with a signature-compatible
+     * implementation: inside this generator, "category" always means a
+     * local_tipmultiselect option category.
+     *
+     * @param  string $idnumber The option category shortname.
      * @return int The category id.
      * @throws Exception If the category does not exist.
      */
-    protected function get_category_id(string $shortname): int {
-        $categorymodel = category::get_by_shortname($shortname);
+    protected function get_category_id($idnumber) {
+        $categorymodel = category::get_by_shortname((string) $idnumber);
         if ($categorymodel === null) {
-            throw new Exception("The option category '{$shortname}' does not exist");
+            throw new Exception("The option category '{$idnumber}' does not exist");
         }
         return $categorymodel->id;
     }

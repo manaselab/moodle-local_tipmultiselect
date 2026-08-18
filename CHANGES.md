@@ -2,6 +2,24 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.4.1 — 2026-08-18 (`2026081801`)
+
+Patch release: fixes surfaced by the first execution of the acceptance
+(Behat) suite.
+
+### Fixed
+
+- **Empty multiselect filters no longer emit a developer warning** — an
+  empty multiple autocomplete submits a scalar marker instead of an array;
+  the finder now ignores it silently instead of tripping
+  `optional_param_array()` (visible as a debugging message with developer
+  debug enabled, and as a failure under Behat).
+
+### Notes
+
+- The Behat suite (7 scenarios) now runs and passes; see the plugin
+  `tests/behat/` features.
+
 ## 0.4.0 — 2026-08-18 (`2026081800`)
 
 Minor release: relevance-based course finder. Requires Moodle 4.5+.

@@ -78,7 +78,14 @@ class tipmultiselect_filter implements filter_interface {
      * @return int[]|null The valid option ids, or null when none survive.
      */
     public function read_value(stdClass $field) {
-        $submitted = optional_param_array('field' . $field->id, [], PARAM_INT);
+        $name = 'field' . $field->id;
+        // An empty multiple autocomplete submits a scalar hidden marker with
+        // the element name; only read the parameter when it is a real array.
+        // phpcs:ignore moodle.PHP.ForbiddenGlobalUse.BadGlobal
+        if (!is_array($_GET[$name] ?? null)) {
+            return null;
+        }
+        $submitted = optional_param_array($name, [], PARAM_INT);
         $optionids = api::validate_ids($field->categoryid, $submitted);
         return $optionids === [] ? null : $optionids;
     }
