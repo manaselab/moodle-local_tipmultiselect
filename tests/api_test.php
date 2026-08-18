@@ -640,6 +640,129 @@ final class api_test extends advanced_testcase {
     }
 
     /**
+     * search_courses() scores by matched values and orders by relevance.
+     */
+    public function test_search_courses_scoring_and_order(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id]);
+        $b = $generator->create_option(['categoryid' => $category->id]);
+        $c = $generator->create_option(['categoryid' => $category->id]);
+        $fieldid = $this->create_course_field($category->id, 'areas');
+
+        $three = $this->getDataGenerator()->create_course(['fullname' => 'ZZZ three matches']);
+        $this->set_course_data($fieldid, (int) $three->id, api::encode_ids([$a->id, $b->id, $c->id]));
+        $one = $this->getDataGenerator()->create_course(['fullname' => 'AAA one match']);
+        $this->set_course_data($fieldid, (int) $one->id, api::encode_ids([$a->id]));
+
+        $results = api::search_courses([$fieldid => [$a->id, $b->id, $c->id]], 'any');
+
+        // Higher score first, despite the alphabetical order saying otherwise.
+        $this->assertSame(
+            [(int) $three->id, (int) $one->id],
+            array_map('intval', array_keys($results))
+        );
+        $this->assertEquals(3, reset($results)->score);
+        $this->assertEquals(1, end($results)->score);
+        $this->assertSame(2, api::count_search_courses([$fieldid => [$a->id, $b->id, $c->id]], 'any'));
+    }
+
+    /**
+     * Mode 'any' rescues partial matches that mode 'all' excludes.
+     */
+    public function test_search_courses_mode_any_vs_all(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $cat1 = $generator->create_category();
+        $cat2 = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $cat1->id]);
+        $s = $generator->create_option(['categoryid' => $cat2->id]);
+        $areas = $this->create_course_field($cat1->id, 'areas');
+        $skills = $this->create_course_field($cat2->id, 'skills');
+
+        $both = $this->getDataGenerator()->create_course(['fullname' => 'Both']);
+        $this->set_course_data($areas, (int) $both->id, api::encode_ids([$a->id]));
+        $this->set_course_data($skills, (int) $both->id, api::encode_ids([$s->id]));
+
+        $partial = $this->getDataGenerator()->create_course(['fullname' => 'Partial']);
+        $this->set_course_data($areas, (int) $partial->id, api::encode_ids([$a->id]));
+
+        $filters = [$areas => [$a->id], $skills => [$s->id]];
+
+        // Any: both courses appear, the double match first.
+        $any = api::search_courses($filters, 'any');
+        $this->assertSame(
+            [(int) $both->id, (int) $partial->id],
+            array_map('intval', array_keys($any))
+        );
+
+        // All: only the course matching every multiselect field.
+        $all = api::search_courses($filters, 'all');
+        $this->assertSame([(int) $both->id], array_map('intval', array_keys($all)));
+    }
+
+    /**
+     * Core-type filters stay hard in 'any' mode.
+     */
+    public function test_search_courses_hard_filters_apply_in_any_mode(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id]);
+        $areas = $this->create_course_field($category->id, 'areas');
+        $checkbox = $this->create_core_field('checkbox', [], 'certified');
+
+        $certified = $this->getDataGenerator()->create_course(['fullname' => 'Certified']);
+        $this->set_course_data($areas, (int) $certified->id, api::encode_ids([$a->id]));
+        $this->set_course_intvalue($checkbox, (int) $certified->id, 1);
+
+        $uncertified = $this->getDataGenerator()->create_course(['fullname' => 'Uncertified']);
+        $this->set_course_data($areas, (int) $uncertified->id, api::encode_ids([$a->id]));
+        $this->set_course_intvalue($checkbox, (int) $uncertified->id, 0);
+
+        $results = api::search_courses([$areas => [$a->id], $checkbox => 1], 'any');
+        $this->assertSame([(int) $certified->id], array_map('intval', array_keys($results)));
+    }
+
+    /**
+     * get_course_card_data() flags exactly the matched values per field.
+     */
+    public function test_get_course_card_data(): void {
+        $this->resetAfterTest();
+        $generator = $this->get_generator();
+
+        $category = $generator->create_category();
+        $a = $generator->create_option(['categoryid' => $category->id, 'name' => 'Alpha']);
+        $b = $generator->create_option(['categoryid' => $category->id, 'name' => 'Beta']);
+        $areas = $this->create_course_field($category->id, 'areas');
+        $selectfield = $this->create_core_field('select', ['options' => "Lab\nClassroom"], 'space');
+
+        $course = $this->getDataGenerator()->create_course();
+        $this->set_course_data($areas, (int) $course->id, api::encode_ids([$a->id, $b->id]));
+        $this->set_course_intvalue($selectfield, (int) $course->id, 2);
+
+        $cards = api::get_course_card_data([(int) $course->id], [$areas => [$a->id], $selectfield => [1]]);
+        $card = $cards[(int) $course->id];
+
+        // Multiselect: Alpha matched, Beta not.
+        $labels = array_map(fn($v) => [$v->label, $v->matched], $card[$areas]->values);
+        $this->assertSame([['Alpha', true], ['Beta', false]], $labels);
+
+        // Select: stored Classroom (2), filtered Lab (1) → shown, not matched.
+        $this->assertSame('Classroom', $card[$selectfield]->values[0]->label);
+        $this->assertFalse($card[$selectfield]->values[0]->matched);
+
+        // A course without values yields an empty card.
+        $bare = $this->getDataGenerator()->create_course();
+        $cards = api::get_course_card_data([(int) $bare->id], []);
+        $this->assertSame([], $cards[(int) $bare->id]);
+    }
+
+    /**
      * The course finder form keeps offering hidden options that are selected.
      *
      * Regression test: "use my profile values" pointing at an option hidden

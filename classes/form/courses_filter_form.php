@@ -64,6 +64,14 @@ class courses_filter_form extends moodleform {
             $filter->add_form_element($mform, $field, $filters[$field->id] ?? null);
         }
 
+        $mform->addElement('select', 'mode', get_string('matchmode', 'local_tipmultiselect'), [
+            'any' => get_string('matchany', 'local_tipmultiselect'),
+            'all' => get_string('matchall', 'local_tipmultiselect'),
+        ]);
+        $mform->setType('mode', PARAM_ALPHA);
+        $mform->setDefault('mode', 'any');
+        $mform->addHelpButton('mode', 'matchmode', 'local_tipmultiselect');
+
         $buttons = [];
         $buttons[] = $mform->createElement('submit', 'submitbutton', get_string('search'));
         $buttons[] = $mform->createElement('submit', 'myvalues', get_string('usemyvalues', 'local_tipmultiselect'));

@@ -2,6 +2,34 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.4.0 — 2026-08-18 (`2026081800`)
+
+Minor release: relevance-based course finder. Requires Moodle 4.5+.
+
+### Added
+
+- **Result cards** — results now display as cards with the course image
+  (or the generated pattern), the linked course name, a match-count badge
+  and the course field values, highlighting in bold the values that match
+  the applied filters.
+- **Match mode selector** — multiselect filters can combine as "At least
+  one match" (new default: any course sharing at least one selected value
+  is listed) or "Match in every field" (previous behaviour). Dropdown,
+  checkbox and date filters keep restricting results in both modes.
+- **Relevance ordering** — results are ordered by the number of matched
+  multiselect values (the bold values), descending.
+- New API: `search_courses()` / `count_search_courses()` with match mode
+  and score, and `get_course_card_data()` for the card display data.
+
+### Changed
+
+- **Default search behaviour is now "At least one match"**: searches that
+  previously returned nothing because not every multiselect filter
+  matched will now return partially matching courses, ranked by
+  relevance. Use the match mode selector to restore the strict behaviour.
+- `get_matching_courses()` / `count_matching_courses()` are kept as
+  compatibility wrappers with the strict ("all") semantics.
+
 ## 0.3.0 — 2026-08-14 (`2026081400`)
 
 Minor release: course finder filters for core field types. Requires

@@ -67,6 +67,31 @@ Feature: Find courses by multiselect fields
     And I press "Search"
     Then I should see "No matching courses found."
 
+  Scenario: The match mode rescues partial matches
+    Given the following "local_tipmultiselect > categories" exist:
+      | shortname | name   |
+      | skills    | Skills |
+    And the following "local_tipmultiselect > options" exist:
+      | category | shortname | name   |
+      | skills   | coding    | Coding |
+    And I navigate to "Courses > Default settings > Course custom fields" in site administration
+    And I click on "Add a new custom field" "link"
+    And I click on "Multiselect (shared options)" "link"
+    And I set the following fields to these values:
+      | Name            | Skills |
+      | Short name      | skills |
+      | Option category | Skills |
+    And I click on "Save changes" "button" in the "Adding a new Multiselect (shared options)" "dialogue"
+    When I am on the "/local/tipmultiselect/courses.php" page
+    And I set the field "Areas" to "Music"
+    And I set the field "Skills" to "Coding"
+    And I press "Search"
+    # Default mode: at least one match — the course matching only Areas appears.
+    Then I should see "Music course"
+    When I set the field "Match mode" to "Match in every field"
+    And I press "Search"
+    Then I should see "No matching courses found."
+
   Scenario: Prefill the filters with my profile values
     Given I navigate to "Users > Accounts > User profile fields" in site administration
     And I set the field "datatype" to "Multiselect (shared options)"

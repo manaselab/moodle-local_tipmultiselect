@@ -80,6 +80,17 @@ interface filter_interface {
     public function value_to_formdata(stdClass $field, $value): array;
 
     /**
+     * Formats the stored course value(s) of the field for the result cards.
+     *
+     * @param  stdClass      $field Field descriptor from the API.
+     * @param  stdClass|null $data  The customfield_data row of the course, or null.
+     * @param  mixed         $value The applied filter value, or null.
+     * @return array List of value descriptors [{label: string, matched: bool}];
+     *               empty when the course has no displayable value.
+     */
+    public function course_values(stdClass $field, ?stdClass $data, $value): array;
+
+    /**
      * Builds the parametrised SQL fragment for the field filter.
      *
      * @param  stdClass $field  Field descriptor from the API.

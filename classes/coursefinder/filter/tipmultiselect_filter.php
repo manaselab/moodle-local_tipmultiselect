@@ -110,6 +110,31 @@ class tipmultiselect_filter implements filter_interface {
     }
 
     /**
+     * Formats the stored option names, flagging the filtered ones.
+     *
+     * @param  stdClass      $field Field descriptor from the API.
+     * @param  stdClass|null $data  The customfield_data row of the course, or null.
+     * @param  mixed         $value The applied option ids, or null.
+     * @return array List of value descriptors [{label, matched}].
+     */
+    public function course_values(stdClass $field, ?stdClass $data, $value): array {
+        $storedids = api::decode_ids((string) ($data->charvalue ?? ''));
+        if ($storedids === []) {
+            return [];
+        }
+
+        $filtered = api::validate_ids($field->categoryid, (array) ($value ?? []));
+        $values = [];
+        foreach (api::get_option_names($storedids) as $optionid => $label) {
+            $values[] = (object) [
+                'label' => $label,
+                'matched' => in_array($optionid, $filtered, true),
+            ];
+        }
+        return $values;
+    }
+
+    /**
      * Builds the EXISTS fragment with an OR of CSV matches.
      *
      * @param  stdClass $field  Field descriptor from the API.

@@ -129,6 +129,31 @@ class date_filter implements filter_interface {
     }
 
     /**
+     * Formats the stored date, flagging it when inside the filtered range.
+     *
+     * @param  stdClass      $field Field descriptor from the API.
+     * @param  stdClass|null $data  The customfield_data row of the course, or null.
+     * @param  mixed         $value The applied range value, or null.
+     * @return array List with at most one value descriptor [{label, matched}].
+     */
+    public function course_values(stdClass $field, ?stdClass $data, $value): array {
+        $stored = (int) ($data->intvalue ?? 0);
+        if ($stored <= 0) {
+            return [];
+        }
+
+        $range = $this->sanitise($value);
+        $matched = $range !== null
+            && ($range['from'] <= 0 || $stored >= $range['from'])
+            && ($range['to'] <= 0 || $stored <= $range['to'] + DAYSECS - 1);
+
+        return [(object) [
+            'label' => userdate($stored, get_string('strftimedate', 'langconfig')),
+            'matched' => $matched,
+        ]];
+    }
+
+    /**
      * Builds the EXISTS fragment with the range conditions on intvalue.
      *
      * @param  stdClass $field  Field descriptor from the API.

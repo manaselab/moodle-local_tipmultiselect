@@ -399,70 +399,171 @@ class api {
     }
 
     /**
-     * Returns the visible courses matching the given course finder filters.
+     * Searches visible courses by the finder filters, scored by relevance.
      *
-     * Semantics: OR within a field (the course has ANY of the selected
-     * options) and AND between fields. Filters on unknown or disabled
-     * fields, and forged option ids, are discarded. With no effective
-     * filter the result is empty (the finder never lists the whole
-     * catalogue). The site course and hidden courses are excluded.
+     * Core-type filters (select, checkbox, date) are HARD conditions in
+     * both modes. Multiselect (tipmultiselect) filters are SCORED: each
+     * selected value the course shares scores 1 point. Mode semantics:
+     * - 'any': the course appears when it shares at least one value with
+     *   ANY multiselect filter (score >= 1).
+     * - 'all': the course must share at least one value in EVERY filtered
+     *   multiselect field (legacy semantics).
+     * Results are ordered by score (desc), then fullname. Filters on
+     * unknown or disabled fields, and forged values, are discarded. With
+     * no effective filter the result is empty. The site course and hidden
+     * courses are excluded.
      *
      * This method encapsulates all the search SQL: if mapping tables are
      * ever introduced for performance, only this method changes.
      *
-     * @param  int[][] $filters Option ids indexed by course custom field id.
-     * @param  int     $limit   Maximum number of courses (0 = no limit).
-     * @param  int     $offset  Number of courses to skip.
-     * @return \stdClass[] Course records (id, fullname, shortname, category)
-     *                     indexed by id, ordered by fullname.
+     * @param  array  $filters Filter values indexed by course custom field id.
+     * @param  string $mode    Match mode for multiselect filters: 'any' or 'all'.
+     * @param  int    $limit   Maximum number of courses (0 = no limit).
+     * @param  int    $offset  Number of courses to skip.
+     * @return \stdClass[] Course records (id, fullname, shortname, category,
+     *                     score) indexed by id, ordered by relevance.
      */
-    public static function get_matching_courses(array $filters, int $limit = 0, int $offset = 0): array {
+    public static function search_courses(array $filters, string $mode = 'any', int $limit = 0, int $offset = 0): array {
         global $DB;
 
-        $query = self::build_courses_where($filters);
+        $query = self::build_courses_query($filters, $mode);
         if ($query === null) {
             return [];
         }
-        [$where, $params] = $query;
+        [$selectsql, , $params] = $query;
 
-        $sql = "SELECT c.id, c.fullname, c.shortname, c.category
-                  FROM {course} c
-                 WHERE $where
-              ORDER BY c.fullname ASC, c.id ASC";
-        return $DB->get_records_sql($sql, $params, $offset, $limit);
+        return $DB->get_records_sql(
+            $selectsql . ' ORDER BY q.score DESC, q.fullname ASC, q.id ASC',
+            $params,
+            $offset,
+            $limit
+        );
+    }
+
+    /**
+     * Counts the courses matched by search_courses() for the same filters.
+     *
+     * @param  array  $filters Filter values indexed by course custom field id.
+     * @param  string $mode    Match mode for multiselect filters: 'any' or 'all'.
+     * @return int The number of matching courses.
+     */
+    public static function count_search_courses(array $filters, string $mode = 'any'): int {
+        global $DB;
+
+        $query = self::build_courses_query($filters, $mode);
+        if ($query === null) {
+            return 0;
+        }
+        [, $countsql, $params] = $query;
+
+        return $DB->count_records_sql($countsql, $params);
+    }
+
+    /**
+     * Returns the visible courses matching the given course finder filters.
+     *
+     * Compatibility wrapper over search_courses() with 'all' mode, which
+     * keeps the legacy semantics (AND between fields).
+     *
+     * @param  array $filters Filter values indexed by course custom field id.
+     * @param  int   $limit   Maximum number of courses (0 = no limit).
+     * @param  int   $offset  Number of courses to skip.
+     * @return \stdClass[] Course records indexed by id.
+     */
+    public static function get_matching_courses(array $filters, int $limit = 0, int $offset = 0): array {
+        return self::search_courses($filters, 'all', $limit, $offset);
     }
 
     /**
      * Counts the visible courses matching the given course finder filters.
      *
-     * @param  int[][] $filters Option ids indexed by course custom field id.
+     * Compatibility wrapper over count_search_courses() with 'all' mode.
+     *
+     * @param  array $filters Filter values indexed by course custom field id.
      * @return int The number of matching courses.
      */
     public static function count_matching_courses(array $filters): int {
-        global $DB;
-
-        $query = self::build_courses_where($filters);
-        if ($query === null) {
-            return 0;
-        }
-        [$where, $params] = $query;
-
-        return $DB->count_records_sql("SELECT COUNT(1) FROM {course} c WHERE $where", $params);
+        return self::count_search_courses($filters, 'all');
     }
 
     /**
-     * Builds the WHERE clause of the course finder query.
+     * Returns the card display data of the given courses for the finder.
      *
-     * @param  int[][] $filters Option ids indexed by course custom field id.
-     * @return array|null [where sql, params], or null when no filter survives sanitising.
+     * For every enabled filter field, the stored value(s) of each course
+     * are formatted by the field type filter, flagging the ones that match
+     * the applied filters (the bold values in the UI). Data is read in one
+     * query for the whole page; CSV decoding happens in PHP.
+     *
+     * @param  int[] $courseids Course ids of the current results page.
+     * @param  array $filters   Applied filter values indexed by field id.
+     * @return array [courseid => [fieldid => (object)[name, values[{label, matched}]]]].
      */
-    private static function build_courses_where(array $filters): ?array {
+    public static function get_course_card_data(array $courseids, array $filters): array {
+        global $DB;
+
+        $courseids = array_values(array_filter(array_map('intval', $courseids)));
         $fields = self::get_filter_fields();
+        if ($courseids === [] || $fields === []) {
+            return [];
+        }
+
+        [$coursesql, $courseparams] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'c');
+        [$fieldsql, $fieldparams] = $DB->get_in_or_equal(array_keys($fields), SQL_PARAMS_NAMED, 'f');
+        $rows = $DB->get_records_select(
+            'customfield_data',
+            "instanceid $coursesql AND fieldid $fieldsql",
+            array_merge($courseparams, $fieldparams)
+        );
+
+        $databycourse = [];
+        foreach ($rows as $row) {
+            $databycourse[(int) $row->instanceid][(int) $row->fieldid] = $row;
+        }
+
+        $cards = [];
+        foreach ($courseids as $courseid) {
+            $cards[$courseid] = [];
+            foreach ($fields as $field) {
+                $filter = filter_factory::get($field->type);
+                if ($filter === null) {
+                    continue;
+                }
+                $values = $filter->course_values(
+                    $field,
+                    $databycourse[$courseid][$field->id] ?? null,
+                    $filters[$field->id] ?? null
+                );
+                if ($values === []) {
+                    continue;
+                }
+                $cards[$courseid][$field->id] = (object) [
+                    'name' => $field->name,
+                    'values' => $values,
+                ];
+            }
+        }
+        return $cards;
+    }
+
+    /**
+     * Builds the search SQL (select and count variants) for the finder.
+     *
+     * @param  array  $filters Filter values indexed by course custom field id.
+     * @param  string $mode    Match mode for multiselect filters: 'any' or 'all'.
+     * @return array|null [select sql (no order), count sql, params], or null
+     *                    when no filter survives sanitising.
+     */
+    private static function build_courses_query(array $filters, string $mode): ?array {
+        global $DB;
+
+        $fields = self::get_filter_fields();
+        $mode = $mode === 'all' ? 'all' : 'any';
 
         $where = ['c.visible = 1', 'c.id <> :siteid'];
         $params = ['siteid' => SITEID];
         $index = 0;
         $hasfilter = false;
+        $scoreparts = [];
 
         foreach ($filters as $fieldid => $value) {
             $field = $fields[(int) $fieldid] ?? null;
@@ -471,6 +572,32 @@ class api {
             }
             $filter = filter_factory::get($field->type);
             if ($filter === null) {
+                continue;
+            }
+
+            if ($field->type === 'tipmultiselect') {
+                $optionids = self::validate_ids($field->categoryid, (array) $value);
+                if ($optionids === []) {
+                    continue;
+                }
+                foreach ($optionids as $optionid) {
+                    $scoreparts[] = "CASE WHEN EXISTS (SELECT 1
+                                                         FROM {customfield_data} cfs
+                                                        WHERE cfs.fieldid = :sf{$index}
+                                                              AND cfs.instanceid = c.id
+                                                              AND " . $DB->sql_like('cfs.charvalue', ":sv{$index}") . ')
+                                          THEN 1 ELSE 0 END';
+                    $params["sf{$index}"] = $field->id;
+                    $params["sv{$index}"] = '%,' . $optionid . ',%';
+                    $index++;
+                }
+                if ($mode === 'all') {
+                    $fragment = $filter->build_where($field, $optionids, $params, $index);
+                    if ($fragment !== '') {
+                        $where[] = $fragment;
+                    }
+                }
+                $hasfilter = true;
                 continue;
             }
 
@@ -485,7 +612,18 @@ class api {
         if (!$hasfilter) {
             return null;
         }
-        return [implode(' AND ', $where), $params];
+
+        $scoresql = $scoreparts === [] ? '0' : '(' . implode(' + ', $scoreparts) . ')';
+        $inner = "SELECT c.id, c.fullname, c.shortname, c.category, $scoresql AS score
+                    FROM {course} c
+                   WHERE " . implode(' AND ', $where);
+
+        $condition = ($mode === 'any' && $scoreparts !== []) ? ' WHERE q.score >= 1' : '';
+        return [
+            "SELECT q.* FROM ($inner) q$condition",
+            "SELECT COUNT(1) FROM ($inner) q$condition",
+            $params,
+        ];
     }
 
     /**

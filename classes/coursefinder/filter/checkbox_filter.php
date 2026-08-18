@@ -93,6 +93,27 @@ class checkbox_filter implements filter_interface {
     }
 
     /**
+     * Formats the stored yes/no value, flagging it when filtered.
+     *
+     * @param  stdClass      $field Field descriptor from the API.
+     * @param  stdClass|null $data  The customfield_data row of the course, or null.
+     * @param  mixed         $value The applied tri-state value, or null.
+     * @return array List with at most one value descriptor [{label, matched}].
+     */
+    public function course_values(stdClass $field, ?stdClass $data, $value): array {
+        if ($data === null || $data->intvalue === null) {
+            return [];
+        }
+
+        $stored = (int) $data->intvalue;
+        $state = $this->sanitise($value);
+        return [(object) [
+            'label' => $stored === 1 ? get_string('yes') : get_string('no'),
+            'matched' => $state !== null && $state === $stored,
+        ]];
+    }
+
+    /**
      * Builds the EXISTS fragment with an equality on intvalue.
      *
      * @param  stdClass $field  Field descriptor from the API.

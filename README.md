@@ -24,8 +24,13 @@ mismas opciones. No modifica el núcleo de Moodle ni el tema.
   enlazado desde el perfil de cada usuario) que filtra por los campos de
   curso multiselección y también por los campos de curso del núcleo de
   tipo menú desplegable (selección múltiple), casilla (cualquiera/sí/no) y
-  fecha (rango desde/hasta): OR dentro de un campo, AND entre campos, y un
-  botón "Usar mis valores del perfil" que pre-rellena los filtros
+  fecha (rango desde/hasta). Los resultados se muestran como **tarjetas**
+  con la imagen del curso y sus valores, resaltando en negrita los que
+  coinciden con los filtros, **ordenados por número de coincidencias**.
+  El **modo de coincidencia** de los filtros multiselección es elegible:
+  "al menos una coincidencia" (por defecto) o "coincidencia en todos los
+  campos"; los filtros de desplegable, casilla y fecha siempre restringen.
+  El botón "Usar mis valores del perfil" pre-rellena los filtros
   multiselección con las selecciones del perfil del usuario.
 
 ## Cómo funciona

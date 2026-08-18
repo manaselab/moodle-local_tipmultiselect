@@ -17,12 +17,13 @@
 {{!
     @template local_tipmultiselect/courses_view
 
-    Course finder results: total, course list and paging bar.
+    Course finder results as cards: image, name, score badge and field
+    values with the matched ones highlighted.
 
     Context variables required for this template:
     * searched - Whether any effective filter was applied.
     * hascourses - Whether the current page has results.
-    * courses - Array of {fullname, url}.
+    * courses - Array of {fullname, url, imageurl, hasscore, scorelabel, hasfields, fields}.
     * totalmessage - Localised total message.
     * nocoursesmessage - Localised empty-results message.
     * nofiltersmessage - Localised no-filters message.
@@ -32,8 +33,16 @@
     {
         "searched": true,
         "hascourses": true,
-        "courses": [{"fullname": "Course A", "url": "https://example.com/course/view.php?id=2"}],
-        "totalmessage": "1 matching courses",
+        "courses": [{
+            "fullname": "Course A",
+            "url": "https://example.com/course/view.php?id=2",
+            "imageurl": "https://example.com/image.jpg",
+            "hasscore": true,
+            "scorelabel": "2 match(es)",
+            "hasfields": true,
+            "fields": [{"name": "Areas", "values": [{"label": "Alpha", "matched": true}]}]
+        }],
+        "totalmessage": "1 matching course(s)",
         "nocoursesmessage": "No matching courses found.",
         "nofiltersmessage": "Select at least one filter to search.",
         "pagingbar": ""
@@ -43,13 +52,36 @@
     {{#searched}}
         <p class="text-muted">{{totalmessage}}</p>
         {{#hascourses}}
-            <ul class="list-group mb-3">
+            <div class="row">
                 {{#courses}}
-                    <li class="list-group-item">
-                        <a href="{{url}}">{{fullname}}</a>
-                    </li>
+                    <div class="col-12 col-md-6 col-lg-4 mb-4">
+                        <div class="card h-100">
+                            <img src="{{imageurl}}" class="card-img-top" alt=""
+                                 style="height: 9rem; object-fit: cover;">
+                            <div class="card-body">
+                                <h5 class="card-title">
+                                    <a href="{{url}}">{{fullname}}</a>
+                                    {{#hasscore}}
+                                        <span class="badge bg-primary text-white ml-1 ms-1">{{scorelabel}}</span>
+                                    {{/hasscore}}
+                                </h5>
+                                {{#hasfields}}
+                                    <ul class="list-unstyled mb-0 small">
+                                        {{#fields}}
+                                            <li class="mb-1">
+                                                <span class="text-muted">{{name}}:</span>
+                                                {{#values}}
+                                                    {{#matched}}<strong>{{label}}</strong>{{/matched}}{{^matched}}{{label}}{{/matched}}{{^last}} {{/last}}
+                                                {{/values}}
+                                            </li>
+                                        {{/fields}}
+                                    </ul>
+                                {{/hasfields}}
+                            </div>
+                        </div>
+                    </div>
                 {{/courses}}
-            </ul>
+            </div>
             {{{pagingbar}}}
         {{/hascourses}}
         {{^hascourses}}

@@ -24,6 +24,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use core_course\external\course_summary_exporter;
 use local_tipmultiselect\api;
 use local_tipmultiselect\coursefinder\filter_factory;
 use local_tipmultiselect\form\courses_filter_form;
@@ -49,10 +50,14 @@ foreach ($fields as $field) {
     }
 }
 
+// Match mode for the multiselect filters (whitelisted).
+$mode = optional_param('mode', 'any', PARAM_ALPHA);
+$mode = $mode === 'all' ? 'all' : 'any';
+
 // My values action: replace the filters with the profile prefill and
 // redirect to a clean, shareable URL.
 if (optional_param('myvalues', '', PARAM_RAW) !== '') {
-    $prefillurl = new moodle_url('/local/tipmultiselect/courses.php');
+    $prefillurl = new moodle_url('/local/tipmultiselect/courses.php', ['mode' => $mode]);
     foreach (api::get_profile_prefill((int) $USER->id) as $fieldid => $optionids) {
         $field = $fields[$fieldid] ?? null;
         $filter = $field === null ? null : filter_factory::get($field->type);
@@ -70,8 +75,8 @@ $page = optional_param('page', 0, PARAM_INT);
 $perpage = 20;
 
 // Canonical URL with the sanitised filters only (also used by the paging bar).
-$pageurl = new moodle_url('/local/tipmultiselect/courses.php');
-$formdata = [];
+$pageurl = new moodle_url('/local/tipmultiselect/courses.php', ['mode' => $mode]);
+$formdata = ['mode' => $mode];
 foreach ($filters as $fieldid => $value) {
     $field = $fields[$fieldid];
     $filter = filter_factory::get($field->type);
@@ -88,17 +93,32 @@ $form = new courses_filter_form($pageurl, ['fields' => $fields, 'filters' => $fi
 $form->set_data($formdata);
 
 $searched = $filters !== [];
-$courses = [];
+$items = [];
 $total = 0;
 $pagingbarhtml = '';
 if ($searched) {
-    $total = api::count_matching_courses($filters);
-    $courses = api::get_matching_courses($filters, $perpage, $page * $perpage);
+    $total = api::count_search_courses($filters, $mode);
+    $courses = api::search_courses($filters, $mode, $perpage, $page * $perpage);
+    $cards = api::get_course_card_data(array_keys($courses), $filters);
+
+    foreach ($courses as $course) {
+        $imageurl = course_summary_exporter::get_course_image($course);
+        if (!$imageurl) {
+            $imageurl = $OUTPUT->get_generated_image_for_id($course->id);
+        }
+        $items[] = (object) [
+            'course' => $course,
+            'imageurl' => $imageurl,
+            'score' => (int) $course->score,
+            'fields' => array_values($cards[(int) $course->id] ?? []),
+        ];
+    }
+
     $pagingbar = new paging_bar($total, $page, $perpage, $pageurl);
     $pagingbarhtml = $OUTPUT->render($pagingbar);
 }
 
-$view = new courses_view(array_values($courses), $total, $searched, $pagingbarhtml);
+$view = new courses_view($items, $total, $searched, $pagingbarhtml);
 $renderer = $PAGE->get_renderer('local_tipmultiselect');
 
 echo $OUTPUT->header();

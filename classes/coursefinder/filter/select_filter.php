@@ -98,6 +98,28 @@ class select_filter implements filter_interface {
     }
 
     /**
+     * Formats the stored option name, flagging it when filtered.
+     *
+     * @param  stdClass      $field Field descriptor from the API.
+     * @param  stdClass|null $data  The customfield_data row of the course, or null.
+     * @param  mixed         $value The applied option indexes, or null.
+     * @return array List with at most one value descriptor [{label, matched}].
+     */
+    public function course_values(stdClass $field, ?stdClass $data, $value): array {
+        $stored = (int) ($data->intvalue ?? 0);
+        $options = $this->get_options($field);
+        if ($stored <= 0 || !isset($options[$stored])) {
+            return [];
+        }
+
+        $filtered = $this->sanitise($field, (array) ($value ?? []));
+        return [(object) [
+            'label' => $options[$stored],
+            'matched' => in_array($stored, $filtered, true),
+        ]];
+    }
+
+    /**
      * Builds the EXISTS fragment with an IN over intvalue.
      *
      * @param  stdClass $field  Field descriptor from the API.

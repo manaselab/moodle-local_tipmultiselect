@@ -30,10 +30,12 @@ use renderer_base;
 use templatable;
 
 /**
- * Renderable for the course finder results.
+ * Renderable for the course finder result cards.
  *
- * Pure view: it receives the course records, the total and the already
- * rendered paging bar from the controller; it performs no database access.
+ * Pure view: it receives the prepared card items (course record, image
+ * URL, score and field values with their matched flag), the total and the
+ * already rendered paging bar from the controller; it performs no
+ * database access.
  *
  * @package    local_tipmultiselect
  * @copyright  2026 3iPunt (contacte@tresipunt.com)
@@ -43,14 +45,14 @@ class courses_view implements renderable, templatable {
     /**
      * Constructor.
      *
-     * @param array  $courses      Course records (id, fullname) of the current page.
-     * @param int    $total        Total number of matching courses.
-     * @param bool   $searched     Whether any effective filter was applied.
+     * @param array  $items         Card items: {course, imageurl, score, fields}.
+     * @param int    $total         Total number of matching courses.
+     * @param bool   $searched      Whether any effective filter was applied.
      * @param string $pagingbarhtml Rendered paging bar HTML.
      */
     public function __construct(
-        /** @var array Course records (id, fullname) of the current page. */
-        private readonly array $courses,
+        /** @var array Card items of the current page. */
+        private readonly array $items,
         /** @var int Total number of matching courses. */
         private readonly int $total,
         /** @var bool Whether any effective filter was applied. */
@@ -68,10 +70,26 @@ class courses_view implements renderable, templatable {
      */
     public function export_for_template(renderer_base $output): array {
         $courses = [];
-        foreach ($this->courses as $course) {
+        foreach ($this->items as $item) {
+            $fields = [];
+            foreach ($item->fields as $field) {
+                $fields[] = [
+                    'name' => $field->name,
+                    'values' => array_map(fn($value) => [
+                        'label' => $value->label,
+                        'matched' => $value->matched,
+                    ], $field->values),
+                ];
+            }
+
             $courses[] = [
-                'fullname' => format_string($course->fullname, true, ['context' => \context_system::instance()]),
-                'url' => (new moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
+                'fullname' => format_string($item->course->fullname, true, ['context' => \context_system::instance()]),
+                'url' => (new moodle_url('/course/view.php', ['id' => $item->course->id]))->out(false),
+                'imageurl' => $item->imageurl,
+                'hasscore' => $item->score > 0,
+                'scorelabel' => get_string('matchcount', 'local_tipmultiselect', $item->score),
+                'hasfields' => $fields !== [],
+                'fields' => $fields,
             ];
         }
 
