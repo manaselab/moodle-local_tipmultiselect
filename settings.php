@@ -54,6 +54,13 @@ if ($hassiteconfig) {
             array_fill_keys(array_keys($choices), 1),
             $choices
         ));
+        $settings->add(new local_tipmultiselect\admin\setting_keylabels(
+            'local_tipmultiselect/keylabels',
+            get_string('keylabels', 'local_tipmultiselect'),
+            get_string('keylabels_desc', 'local_tipmultiselect'),
+            '',
+            PARAM_RAW_TRIMMED
+        ));
     }
     $ADMIN->add('local_tipmultiselect_category', $settings);
 }

@@ -2,6 +2,44 @@
 
 All notable changes to this plugin are documented here.
 
+## 0.5.1 — 2026-10-26 (`2026102600`)
+
+Patch release: Russian and Kyrgyz translations.
+
+### Added
+
+- **Russian (`ru`) and Kyrgyz (`ky`) language packs** with all the plugin
+  strings. Before, the course finder showed its labels in English to users
+  browsing in those languages.
+- Both translations are a **draft pending native review** (marked in the
+  file header). Fix them in the plugin files, not with the language
+  customisation tool, so the fixes travel with the plugin.
+
+## 0.5.0 — 2026-10-22 (`2026102200`)
+
+Minor release: translated labels for dropdown options that store keys.
+Requires Moodle 4.5+.
+
+### Added
+
+- **New admin setting "Option labels by key"** (`keylabels`) — one line
+  per dropdown menu course field with the format
+  `fieldshortname|component|prefix`. For those fields the course finder
+  filters and cards show the string `prefix . option` of the component
+  instead of the stored option text (e.g. `health` → "Health and
+  wellbeing" in the user's language). When the string does not exist the
+  stored text is shown, as before. The plugin is not coupled to the
+  component that owns the strings.
+- Malformed lines are rejected when saving the setting; unknown fields and
+  missing strings are accepted (they may be created later).
+
+### Notes
+
+- Only dropdown menu fields are affected; multiselect (shared options)
+  fields already translate through multilang names.
+- Search and stored values are unchanged: the filter still matches by the
+  option position.
+
 ## 0.4.2 — 2026-08-18 (`2026081802`)
 
 Patch release.
