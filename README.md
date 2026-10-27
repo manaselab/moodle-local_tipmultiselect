@@ -32,6 +32,9 @@ mismas opciones. No modifica el núcleo de Moodle ni el tema.
   campos"; los filtros de desplegable, casilla y fecha siempre restringen.
   El botón "Usar mis valores del perfil" pre-rellena los filtros
   multiselección con las selecciones del perfil del usuario.
+  Las opciones de los desplegables que guardan **claves neutras** pueden
+  mostrarse traducidas con cadenas de idioma de otro componente (ajuste
+  "Etiquetas de opciones por clave").
 
 ## Cómo funciona
 
@@ -71,6 +74,19 @@ de campos multiselección** (requiere permisos de administración del sitio):
 |---|---|
 | **Multiselect option categories** | Gestión de categorías de opciones y sus valores. |
 | **Campos disponibles en el buscador de cursos** | Qué campos de curso multiselección se ofrecen como filtros en el buscador. Por defecto, todos. Nota: una vez guardado, los campos creados después quedan sin seleccionar hasta volver a guardar. |
+| **Etiquetas de opciones por clave** (`keylabels`) | Para campos de curso de tipo menú desplegable cuyas opciones son claves neutras (`health`, `stage2_validation`…), el buscador muestra una cadena de idioma en filtros y tarjetas. Una línea por campo: `nombrecorto\|componente\|prefijo` (ver ejemplo abajo). Si la cadena `prefijo` + clave no existe en el componente, se ve el texto de la opción tal cual. Las líneas mal formadas se rechazan al guardar. Vacío por defecto. |
+
+Ejemplo de `keylabels` (cadenas del tema del sitio):
+
+```
+spacetype|theme_manaselab|spacetype_
+projectsector|theme_manaselab|sector_
+projectstage|theme_manaselab|state_project_
+callstatus|theme_manaselab|state_call_
+```
+
+El plugin no depende del componente que aporta las cadenas: si este se
+desinstala o le falta una cadena, el buscador muestra la clave.
 
 ## Desinstalación
 

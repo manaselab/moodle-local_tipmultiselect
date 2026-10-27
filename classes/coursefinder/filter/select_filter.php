@@ -26,6 +26,7 @@ namespace local_tipmultiselect\coursefinder\filter;
 
 use context_system;
 use local_tipmultiselect\coursefinder\filter_interface;
+use local_tipmultiselect\coursefinder\key_labels;
 use MoodleQuickForm;
 use stdClass;
 
@@ -159,6 +160,8 @@ class select_filter implements filter_interface {
      * Returns the field options indexed by their stored 1-based index.
      *
      * Mirrors how customfield_select builds its options from configdata.
+     * Options of fields with a key label rule show the matching language
+     * string instead of the stored text (see key_labels).
      *
      * @param  stdClass $field Field descriptor from the API.
      * @return string[] Formatted option names indexed by stored index.
@@ -169,10 +172,12 @@ class select_filter implements filter_interface {
             return [];
         }
 
+        $rules = key_labels::get_rules();
         $options = [];
         $lines = preg_split("/\s*\n\s*/", $raw, -1, PREG_SPLIT_NO_EMPTY);
         foreach (array_values($lines) as $position => $line) {
-            $options[$position + 1] = format_string($line, true, ['context' => context_system::instance()]);
+            $options[$position + 1] = key_labels::resolve((string) ($field->shortname ?? ''), $line, $rules)
+                ?? format_string($line, true, ['context' => context_system::instance()]);
         }
         return $options;
     }

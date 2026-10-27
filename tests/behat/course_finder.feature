@@ -70,6 +70,33 @@ Feature: Find courses by multiselect fields
     And I press "Search"
     Then I should see "No matching courses found."
 
+  Scenario: Dropdown options that store keys show translated labels
+    # Country codes stand in for neutral keys translated by another component.
+    Given the following config values are set as admin:
+      | keylabels | country\|core_countries\| | local_tipmultiselect |
+    And I navigate to "Courses > Default settings > Course custom fields" in site administration
+    And I click on "Add field" "link"
+    And I click on "Dropdown menu" "link"
+    And I set the following fields to these values:
+      | Name       | Country |
+      | Short name | country |
+    And I set the field "Menu options (one per line)" to multiline:
+      """
+      ES
+      FR
+      """
+    And I click on "Save changes" "button" in the "Adding a new Dropdown menu" "dialogue"
+    And I am on the "C2" "course editing" page
+    And I expand all fieldsets
+    And I set the field "Country" to "FR"
+    And I press "Save and display"
+    When I visit "/local/tipmultiselect/courses.php"
+    And I set the field "Country" to "France"
+    And I press "Search"
+    Then I should see "Other course"
+    And I should see "France" in the ".card" "css_element"
+    And I should not see "Music course"
+
   Scenario: The match mode rescues partial matches
     Given the following "local_tipmultiselect > categories" exist:
       | shortname | name   |
